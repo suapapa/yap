@@ -14,15 +14,17 @@ INFO_PLIST_IN  := packaging/macos/Info.plist.in
 ENTITLEMENTS   := packaging/macos/Entitlements.plist
 APP_ICON       := packaging/macos/AppIcon.icns
 
-KEYS_DIR       ?= $(HOME)/Documents
-CERT_P12       ?= $(KEYS_DIR)/인증서.p12
+KEYS_DIR       ?= $(HOME)/Documents/apple-cert
+CERT_P12       ?= $(KEYS_DIR)/DeveloperID.p12
 CERT_CER       ?= $(KEYS_DIR)/developerID_application.cer
-NOTARY_KEY     ?= $(KEYS_DIR)/AuthKey_MD54N3HZD6.p8
-NOTARY_KEY_ID  ?= MD54N3HZD6
-NOTARY_ISSUER  ?=
+NOTARY_KEY     ?= $(KEYS_DIR)/AuthKey_54UQ65N542.p8
+NOTARY_KEY_ID  ?= 54UQ65N542
+# Optional local defaults from ~/Documents/apple-cert/.env
+NOTARY_ISSUER  ?= $(shell awk -F= '/^MACOS_NOTARY_ISSUER_ID=/{gsub(/\r/,""); print $$2; exit}' "$(KEYS_DIR)/.env" 2>/dev/null)
 NOTARY_PROFILE ?=
 SIGN_IDENTITY  ?=
 INSTALL_DIR    ?= /Applications
+P12_PASSWORD   ?= $(shell awk -F= '/^MACOS_SIGN_P12_PASSWORD=/{gsub(/\r/,""); print $$2; exit}' "$(KEYS_DIR)/.env" 2>/dev/null)
 
 define RESOLVE_SIGN_IDENTITY
 if [ -n "$(SIGN_IDENTITY)" ]; then \
@@ -167,7 +169,9 @@ import-cert:
 		echo "Error: PKCS#12 file not found at $(CERT_P12)"; \
 		exit 1; \
 	fi
-	@if [ -n "$$P12_PASSWORD" ]; then \
+	@if [ -n "$(P12_PASSWORD)" ]; then \
+		security import "$(CERT_P12)" -k "$(HOME)/Library/Keychains/login.keychain-db" -P "$(P12_PASSWORD)" -T /usr/bin/codesign -T /usr/bin/security; \
+	elif [ -n "$$P12_PASSWORD" ]; then \
 		security import "$(CERT_P12)" -k "$(HOME)/Library/Keychains/login.keychain-db" -P "$$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security; \
 	else \
 		security import "$(CERT_P12)" -k "$(HOME)/Library/Keychains/login.keychain-db" -T /usr/bin/codesign -T /usr/bin/security; \

@@ -52,7 +52,7 @@ make clean-all    # Remove dist/ and Cargo target/
 Inspect available identities and local signing files:
 ```sh
 make signing-info
-make import-cert   # Imports ~/Documents/인증서.p12 (optional P12_PASSWORD env var) into login.keychain-db
+make import-cert   # Imports ~/Documents/apple-cert/DeveloperID.p12 (password from apple-cert/.env) into login.keychain-db
 ```
 
 ### Notarization & Release
