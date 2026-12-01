@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use crate::views::ui::{card_box, eid, muted_label};
+use crate::views::ui::{eid, empty_state, muted_label, page_header, surface};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::tab::{Tab, TabBar};
@@ -51,14 +51,8 @@ pub fn render_history(
                 .min_w_0()
                 .gap_3()
                 .justify_between()
-                .items_center()
-                .child(
-                    div()
-                        .text_xl()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(theme.foreground)
-                        .child(title),
-                )
+                .items_start()
+                .child(page_header(title, None, &theme).flex_1().min_w_0())
                 .child({
                     let ent = state_entity.clone();
                     Button::new("history-clear")
@@ -126,11 +120,7 @@ pub fn render_history(
                 }),
         )
         .when(entries.is_empty(), |el| {
-            el.child(
-                card_box(&theme)
-                    .w_full()
-                    .child(muted_label(empty_label, &theme)),
-            )
+            el.child(empty_state(empty_label.clone(), None))
         })
         .children(entries.into_iter().map(|entry| {
             let main_text = entry
@@ -149,7 +139,7 @@ pub fn render_history(
                 None
             };
 
-            card_box(&theme).w_full().min_w_0().child(
+            surface().child(
                 v_flex()
                     .gap_2()
                     .w_full()

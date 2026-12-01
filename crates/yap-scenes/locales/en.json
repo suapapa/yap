@@ -28,7 +28,12 @@
     "dictionary": "Dictionary",
     "personalization": "Personalization",
     "models": "Models",
-    "about": "About"
+    "about": "About",
+    "group": {
+      "workspace": "Workspace",
+      "voice": "Voice",
+      "app": "App"
+    }
   },
   "ask": {
     "title": "Ask",

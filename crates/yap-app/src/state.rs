@@ -1,5 +1,5 @@
 use gpui_kit::component::{white, Colorize as _, Theme, ThemeMode};
-use gpui_kit::{App, Window};
+use gpui_kit::{App, Entity, Global, Window};
 use std::sync::Arc;
 use std::time::Instant;
 use yap_core::app_detector::{list_installed_apps, AppMapping, InstalledApp};
@@ -41,6 +41,24 @@ pub struct AskSession {
     pub answer: String,
     pub streaming: bool,
     pub copied: bool,
+}
+
+/// GPUI global so `SettingField` get/set closures can reach Yap state from `&App`.
+pub struct AppStateHandle(pub Entity<AppState>);
+
+impl Global for AppStateHandle {}
+
+pub fn app_state(cx: &App) -> Entity<AppState> {
+    cx.global::<AppStateHandle>().0.clone()
+}
+
+pub fn update_app_config(cx: &mut App, mutate: impl FnOnce(&mut AppConfig)) {
+    let entity = app_state(cx);
+    entity.update(cx, |st, cx| {
+        mutate(&mut st.config);
+        st.save_config(cx, None);
+        cx.notify();
+    });
 }
 
 pub struct AppState {

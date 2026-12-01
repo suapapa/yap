@@ -1,5 +1,7 @@
 use crate::state::AppState;
-use crate::views::ui::{card_box, eid, muted_label, shortcut_badge};
+use crate::views::ui::{
+    eid, empty_state, muted_label, page_header, section, shortcut_badge, surface,
+};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{
@@ -73,25 +75,18 @@ pub fn render_home(state_entity: &Entity<AppState>, cx: &mut App) -> impl IntoEl
                 .min_w_0()
                 .gap_3()
                 .justify_between()
-                .items_center()
+                .items_start()
+                .flex_wrap()
                 .child(
-                    v_flex()
-                        .gap_1()
+                    page_header(title, Some(config_summary.into()), &theme)
                         .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .text_xl()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme.foreground)
-                                .child(title),
-                        )
-                        .child(muted_label(config_summary, &theme).w_full().min_w_0()),
+                        .min_w(px(220.)),
                 )
                 .child(
                     h_flex()
                         .flex_shrink_0()
                         .gap_2()
+                        .flex_wrap()
                         .child({
                             let ent = state_entity.clone();
                             let label = if is_recording {
@@ -136,18 +131,11 @@ pub fn render_home(state_entity: &Entity<AppState>, cx: &mut App) -> impl IntoEl
                 ),
         )
         .child(
-            card_box(&theme).w_full().child(
+            section(shortcuts_title).child(
                 v_flex()
                     .gap_3()
                     .w_full()
                     .min_w_0()
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme.foreground)
-                            .child(shortcuts_title),
-                    )
                     .child(muted_label(shortcuts_hint, &theme))
                     .child(
                         h_flex()
@@ -164,66 +152,53 @@ pub fn render_home(state_entity: &Entity<AppState>, cx: &mut App) -> impl IntoEl
             ),
         )
         .child(
-            h_flex()
-                .gap_3()
-                .w_full()
-                .child(stat_card(&words_label, &total_words.to_string(), &theme))
-                .child(stat_card(
-                    &recordings_label,
-                    &total_sessions.to_string(),
-                    &theme,
-                ))
-                .child(stat_card(&streak_label, &format!("{streak_days}d"), &theme))
-                .child(stat_card(
-                    &avg_duration_label,
-                    &format!("{avg_secs}s"),
-                    &theme,
-                )),
-        )
-        .child(
-            card_box(&theme).child(
-                v_flex()
-                    .gap_3()
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme.foreground)
-                            .child(activity_title),
-                    )
-                    .child(h_flex().gap_1().children(heatmap.into_iter().map(|col| {
-                        v_flex().gap_1().children(col.into_iter().map(|cell| {
-                            let color = if cell.in_future {
-                                theme.transparent
-                            } else {
-                                match cell.level {
-                                    0 => theme.muted,
-                                    1 => theme.primary.opacity(0.28),
-                                    2 => theme.primary.opacity(0.52),
-                                    3 => theme.primary.opacity(0.76),
-                                    _ => theme.primary,
-                                }
-                            };
-                            div().w(px(13.)).h(px(13.)).rounded(px(3.)).bg(color)
-                        }))
-                    }))),
+            surface().child(
+                h_flex()
+                    .gap_4()
+                    .w_full()
+                    .flex_wrap()
+                    .child(stat_chip(&words_label, &total_words.to_string(), &theme))
+                    .child(stat_chip(
+                        &recordings_label,
+                        &total_sessions.to_string(),
+                        &theme,
+                    ))
+                    .child(stat_chip(&streak_label, &format!("{streak_days}d"), &theme))
+                    .child(stat_chip(
+                        &avg_duration_label,
+                        &format!("{avg_secs}s"),
+                        &theme,
+                    )),
             ),
         )
         .child(
-            card_box(&theme).w_full().min_w_0().child(
+            section(activity_title).child(h_flex().gap_1().children(heatmap.into_iter().map(
+                |col| {
+                    v_flex().gap_1().children(col.into_iter().map(|cell| {
+                        let color = if cell.in_future {
+                            theme.transparent
+                        } else {
+                            match cell.level {
+                                0 => theme.muted,
+                                1 => theme.primary.opacity(0.28),
+                                2 => theme.primary.opacity(0.52),
+                                3 => theme.primary.opacity(0.76),
+                                _ => theme.primary,
+                            }
+                        };
+                        div().w(px(13.)).h(px(13.)).rounded(px(3.)).bg(color)
+                    }))
+                },
+            ))),
+        )
+        .child(
+            section(recent_title).child(
                 v_flex()
                     .gap_3()
                     .w_full()
                     .min_w_0()
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme.foreground)
-                            .child(recent_title),
-                    )
                     .when(recent.is_empty(), |el| {
-                        el.child(muted_label(empty_recent.clone(), &theme))
+                        el.child(empty_state(empty_recent.clone(), None))
                     })
                     .children(recent.into_iter().map(|item| {
                         let display_text = item
@@ -283,19 +258,19 @@ pub fn render_home(state_entity: &Entity<AppState>, cx: &mut App) -> impl IntoEl
         )
 }
 
-fn stat_card(title: &str, value: &str, theme: &Theme) -> impl IntoElement {
-    card_box(theme).flex_1().child(
-        v_flex()
-            .gap_1()
-            .child(muted_label(title.to_string(), theme))
-            .child(
-                div()
-                    .text_xl()
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(theme.foreground)
-                    .child(value.to_string()),
-            ),
-    )
+fn stat_chip(title: &str, value: &str, theme: &Theme) -> impl IntoElement {
+    v_flex()
+        .gap_1()
+        .min_w(px(120.))
+        .flex_1()
+        .child(muted_label(title.to_string(), theme))
+        .child(
+            div()
+                .text_xl()
+                .font_weight(FontWeight::BOLD)
+                .text_color(theme.foreground)
+                .child(value.to_string()),
+        )
 }
 
 fn truncate_chars(s: &str, max: usize) -> String {

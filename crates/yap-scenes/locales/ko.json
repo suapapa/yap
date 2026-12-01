@@ -28,7 +28,12 @@
     "dictionary": "사전",
     "personalization": "개인화",
     "models": "모델",
-    "about": "정보"
+    "about": "정보",
+    "group": {
+      "workspace": "작업 공간",
+      "voice": "음성",
+      "app": "앱"
+    }
   },
   "ask": {
     "title": "질문",

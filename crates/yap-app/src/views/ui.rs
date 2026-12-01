@@ -1,5 +1,12 @@
+use gpui_kit::component::empty::{
+    Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant, EmptyTitle,
+};
+use gpui_kit::component::form::{Field, Form};
+use gpui_kit::component::group_box::{GroupBox, GroupBoxVariants as _};
+use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::select::{SearchableVec, Select, SelectItem, SelectState};
-use gpui_kit::component::{h_flex, IndexPath, Sizable as _, Theme};
+use gpui_kit::component::{h_flex, v_flex, Icon, IconName, IndexPath, Sizable as _, Theme};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use yap_scenes::hotkey_labels::hotkey_parts;
 
@@ -83,23 +90,18 @@ pub fn choice_select(
 }
 
 pub fn choice_select_row(
-    label: impl IntoElement,
+    label: impl Into<SharedString>,
     state: &Entity<SelectState<SearchableVec<ChoiceItem>>>,
-) -> Div {
-    h_flex()
-        .gap_2()
-        .flex_wrap()
-        .items_center()
-        .w_full()
-        .min_w_0()
-        .child(label)
-        .child(
+) -> Form {
+    Form::horizontal().label_width(px(160.)).child(
+        Field::new().label(label.into()).items_center().child(
             div()
                 .w(px(280.))
                 .min_w(px(200.))
                 .flex_shrink_0()
                 .child(choice_select(state)),
-        )
+        ),
+    )
 }
 
 pub fn muted_label(text: impl Into<SharedString>, theme: &Theme) -> Div {
@@ -109,41 +111,64 @@ pub fn muted_label(text: impl Into<SharedString>, theme: &Theme) -> Div {
         .child(text.into())
 }
 
-pub fn card_box(theme: &Theme) -> Div {
-    div()
+pub fn page_header(
+    title: impl Into<SharedString>,
+    description: Option<SharedString>,
+    theme: &Theme,
+) -> Div {
+    v_flex()
+        .gap_1()
+        .w_full()
         .min_w_0()
-        .p_4()
-        .rounded_lg()
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.group_box)
+        .child(
+            div()
+                .text_xl()
+                .font_weight(FontWeight::BOLD)
+                .text_color(theme.foreground)
+                .child(title.into()),
+        )
+        .when_some(description, |el, desc| {
+            el.child(muted_label(desc, theme).w_full().min_w_0())
+        })
+}
+
+/// Outlined section container — preferred replacement for hand-rolled cards.
+pub fn section(title: impl IntoElement) -> GroupBox {
+    GroupBox::new().outline().w_full().min_w_0().title(title)
+}
+
+/// Filled surface without a title (stats, compact chips).
+pub fn surface() -> GroupBox {
+    GroupBox::new().fill().w_full().min_w_0()
+}
+
+pub fn empty_state(title: impl Into<SharedString>, description: Option<SharedString>) -> Empty {
+    let mut header = EmptyHeader::new()
+        .media(
+            EmptyMedia::new()
+                .with_variant(EmptyMediaVariant::Icon)
+                .child(Icon::new(IconName::Inbox)),
+        )
+        .title(EmptyTitle::new().child(title.into()));
+    if let Some(desc) = description {
+        header = header.description(EmptyDescription::new().child(desc));
+    }
+    Empty::new().header(header)
 }
 
 pub fn eid(prefix: &str, key: impl std::fmt::Display) -> ElementId {
     ElementId::Name(SharedString::from(format!("{prefix}-{key}")))
 }
 
-pub fn keycap_row(combo: &str, theme: &Theme) -> Div {
+pub fn keycap_row(combo: &str, _theme: &Theme) -> Div {
     let parts = hotkey_parts(combo);
     if parts.is_empty() {
-        return h_flex().child(muted_label("—", theme));
+        return h_flex().child(Kbd::label("—"));
     }
     h_flex()
         .gap_1()
         .items_center()
-        .children(parts.into_iter().map(|part| {
-            div()
-                .px_2()
-                .py_0p5()
-                .rounded_md()
-                .border_1()
-                .border_color(theme.border)
-                .bg(theme.background)
-                .text_xs()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme.foreground)
-                .child(part)
-        }))
+        .children(parts.into_iter().map(|part| Kbd::label(part).outline()))
 }
 
 pub fn shortcut_badge(

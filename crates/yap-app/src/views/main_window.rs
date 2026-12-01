@@ -7,24 +7,19 @@ use crate::views::models::{render_models, ModelsViewInputs, SttLanguageItem};
 use crate::views::personalization::{
     parse_polish_style, render_personalization, PersonalizationInputs,
 };
-use crate::views::settings::{
-    parse_hotkey_mode, parse_output_mode, parse_theme_pref, render_settings, SettingsInputs,
-    DICTATION_PRESET_FN, DICTATION_PRESET_OPT_SPACE, TARGET_LANG_OFF,
-};
-use crate::views::ui::{eid, muted_label, ChoiceItem};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use crate::views::settings::render_settings;
+use crate::views::ui::{muted_label, ChoiceItem};
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::select::{SearchableVec, SelectEvent};
-use gpui_kit::component::{
-    h_flex, v_flex, ActiveTheme as _, InteractiveElementExt as _, Selectable as _,
-};
+use gpui_kit::component::setting::SettingsState;
+use gpui_kit::component::sidebar::{Sidebar, SidebarCollapsible, SidebarGroup, SidebarMenuItem};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, IconName, InteractiveElementExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use yap_core::events::PipelineState;
 use yap_core::stt::config::normalize_stt_language;
 use yap_scenes::i18n::Language;
-use yap_scenes::shortcut_rules::ShortcutBinding;
 
 const SIDEBAR_WIDTH: Pixels = px(220.);
 #[cfg(target_os = "macos")]
@@ -39,7 +34,7 @@ const CONTENT_TITLEBAR_HEIGHT: Pixels = px(0.);
 pub struct MainWindowView {
     pub state: Entity<AppState>,
     models_inputs: ModelsViewInputs,
-    settings_inputs: SettingsInputs,
+    settings_ui: Entity<SettingsState>,
     history_search: Entity<InputState>,
     personalization_inputs: PersonalizationInputs,
     dictionary_inputs: DictionaryInputs,
@@ -56,11 +51,11 @@ impl MainWindowView {
         };
         let history_placeholder = state.read(cx).i18n.t("history.searchPlaceholder");
         let models_inputs = ModelsViewInputs::new(&state, window, cx);
-        let settings_inputs = SettingsInputs::new(&state, window, cx);
         let personalization_inputs = PersonalizationInputs::new(&state, window, cx);
         let dictionary_inputs = DictionaryInputs::new(&state, window, cx);
         let history_search =
             cx.new(|cx| InputState::new(window, cx).placeholder(history_placeholder));
+        let settings_ui = cx.new(|cx| SettingsState::new(window, cx));
 
         cx.subscribe_in(
             &models_inputs.stt_language,
@@ -103,144 +98,6 @@ impl MainWindowView {
                 if let Some(pid) = value.as_deref() {
                     this.models_inputs
                         .apply_llm_provider(&this.state, pid, window, cx);
-                }
-            },
-        )
-        .detach();
-
-        cx.subscribe_in(
-            &settings_inputs.microphone,
-            window,
-            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
-                let SelectEvent::Confirm(value) = event;
-                let next = value.as_ref().filter(|id| !id.is_empty()).cloned();
-                this.state.update(cx, |st, cx| {
-                    if st.config.microphone_device != next {
-                        st.config.microphone_device = next;
-                        st.save_config(cx, Some(window));
-                        cx.notify();
-                    }
-                });
-            },
-        )
-        .detach();
-
-        cx.subscribe_in(
-            &settings_inputs.hotkey_mode,
-            window,
-            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
-                let SelectEvent::Confirm(value) = event;
-                if let Some(mode) = value.as_deref().and_then(parse_hotkey_mode) {
-                    this.state.update(cx, |st, cx| {
-                        if st.config.hotkey_mode != mode {
-                            st.config.hotkey_mode = mode;
-                            st.save_config(cx, Some(window));
-                            cx.notify();
-                        }
-                    });
-                }
-            },
-        )
-        .detach();
-
-        cx.subscribe_in(
-            &settings_inputs.dictation_preset,
-            window,
-            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
-                let SelectEvent::Confirm(value) = event;
-                let binding = match value.as_deref() {
-                    Some(DICTATION_PRESET_FN) => Some(ShortcutBinding::new(vec![], "Fn")),
-                    Some(DICTATION_PRESET_OPT_SPACE) => {
-                        Some(ShortcutBinding::new(vec!["Option".into()], "Space"))
-                    }
-                    _ => None,
-                };
-                if let Some(binding) = binding {
-                    this.state.update(cx, |st, cx| {
-                        if st.config.hotkeys.dictation != binding {
-                            st.config.hotkeys.dictation = binding;
-                            st.save_config(cx, Some(window));
-                            cx.notify();
-                        }
-                    });
-                }
-            },
-        )
-        .detach();
-
-        cx.subscribe_in(
-            &settings_inputs.output_mode,
-            window,
-            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
-                let SelectEvent::Confirm(value) = event;
-                if let Some(mode) = value.as_deref().and_then(parse_output_mode) {
-                    this.state.update(cx, |st, cx| {
-                        if st.config.output_mode != mode {
-                            st.config.output_mode = mode;
-                            st.save_config(cx, Some(window));
-                            cx.notify();
-                        }
-                    });
-                }
-            },
-        )
-        .detach();
-
-        cx.subscribe_in(
-            &settings_inputs.target_lang,
-            window,
-            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
-                let SelectEvent::Confirm(value) = event;
-                let id = value.as_deref().unwrap_or(TARGET_LANG_OFF);
-                this.state.update(cx, |st, cx| {
-                    if id.is_empty() {
-                        if st.config.translate_enabled {
-                            st.config.translate_enabled = false;
-                            st.save_config(cx, Some(window));
-                            cx.notify();
-                        }
-                    } else if !st.config.translate_enabled || st.config.target_lang != id {
-                        st.config.translate_enabled = true;
-                        st.config.target_lang = id.to_string();
-                        st.save_config(cx, Some(window));
-                        cx.notify();
-                    }
-                });
-            },
-        )
-        .detach();
-
-        cx.subscribe_in(
-            &settings_inputs.theme,
-            window,
-            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
-                let SelectEvent::Confirm(value) = event;
-                if let Some(pref) = value.as_deref().and_then(parse_theme_pref) {
-                    this.state.update(cx, |st, cx| {
-                        if st.config.theme != pref {
-                            st.config.theme = pref;
-                            st.save_config(cx, Some(window));
-                            cx.notify();
-                        }
-                    });
-                }
-            },
-        )
-        .detach();
-
-        cx.subscribe_in(
-            &settings_inputs.ui_language,
-            window,
-            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
-                let SelectEvent::Confirm(value) = event;
-                if let Some(code) = value.as_deref() {
-                    this.state.update(cx, |st, cx| {
-                        if st.config.ui_language != code {
-                            st.config.ui_language = code.to_string();
-                            st.save_config(cx, Some(window));
-                            cx.notify();
-                        }
-                    });
                 }
             },
         )
@@ -326,8 +183,6 @@ impl MainWindowView {
                 window,
                 cx,
             );
-            this.settings_inputs
-                .sync_from_config(&this.state, ui_lang_changed, window, cx);
             this.personalization_inputs.sync_from_config(
                 &this.state,
                 ui_lang_changed,
@@ -342,7 +197,7 @@ impl MainWindowView {
         Self {
             state,
             models_inputs,
-            settings_inputs,
+            settings_ui,
             history_search,
             personalization_inputs,
             dictionary_inputs,
@@ -350,6 +205,32 @@ impl MainWindowView {
             last_installed_apps_gen,
             active_drag_strip: None,
         }
+    }
+
+    fn nav_item(
+        &self,
+        tab: ActiveTab,
+        label: SharedString,
+        icon: IconName,
+        active: ActiveTab,
+    ) -> SidebarMenuItem {
+        let selected = active == tab;
+        let ent = self.state.clone();
+        SidebarMenuItem::new(label)
+            .icon(icon)
+            .active(selected)
+            .on_click(move |_, _, cx| {
+                ent.update(cx, |st, cx| {
+                    st.active_tab = tab;
+                    if matches!(
+                        tab,
+                        ActiveTab::History | ActiveTab::Dictionary | ActiveTab::Personalization
+                    ) {
+                        st.refresh_data();
+                    }
+                    cx.notify();
+                });
+            })
     }
 
     fn render_titlebar_drag_strip(
@@ -421,15 +302,16 @@ impl Render for MainWindowView {
         };
         let llm_name = s.config.llm_provider.clone();
 
-        let nav_items = [
-            (ActiveTab::Home, s.i18n.t("nav.home")),
-            (ActiveTab::Models, s.i18n.t("nav.models")),
-            (ActiveTab::History, s.i18n.t("nav.history")),
-            (ActiveTab::Personalization, s.i18n.t("nav.personalization")),
-            (ActiveTab::Dictionary, s.i18n.t("nav.dictionary")),
-            (ActiveTab::Settings, s.i18n.t("nav.settings")),
-            (ActiveTab::About, s.i18n.t("nav.about")),
-        ];
+        let workspace = s.i18n.t("nav.group.workspace");
+        let voice = s.i18n.t("nav.group.voice");
+        let app_group = s.i18n.t("nav.group.app");
+        let home = s.i18n.t("nav.home");
+        let history = s.i18n.t("nav.history");
+        let models = s.i18n.t("nav.models");
+        let personalization = s.i18n.t("nav.personalization");
+        let dictionary = s.i18n.t("nav.dictionary");
+        let settings = s.i18n.t("nav.settings");
+        let about = s.i18n.t("nav.about");
 
         h_flex()
             .size_full()
@@ -438,12 +320,8 @@ impl Render for MainWindowView {
             .text_color(theme.foreground)
             .child(
                 v_flex()
-                    .id("main-sidebar")
-                    .w(SIDEBAR_WIDTH)
-                    .min_w(SIDEBAR_WIDTH)
-                    .max_w(SIDEBAR_WIDTH)
-                    .flex_none()
                     .h_full()
+                    .flex_none()
                     .overflow_hidden()
                     .bg(theme.sidebar)
                     .border_r_1()
@@ -456,36 +334,61 @@ impl Render for MainWindowView {
                         ))
                     })
                     .child(
-                        v_flex()
+                        Sidebar::new("main-sidebar")
+                            .w(SIDEBAR_WIDTH)
+                            .collapsible(SidebarCollapsible::None)
                             .flex_1()
                             .min_h_0()
-                            .w_full()
-                            .px_3()
-                            .pb_3()
-                            .when(is_fullscreen, |el| el.pt_3())
-                            .justify_between()
-                            .child(
-                                v_flex()
-                                    .gap_1()
-                                    .w_full()
-                                    .children(nav_items.into_iter().map(|(tab, label)| {
-                                        let selected = active_tab == tab;
-                                        let ent = self.state.clone();
-                                        Button::new(eid("nav", tab as usize))
-                                            .label(label)
-                                            .w_full()
-                                            .selected(selected)
-                                            .ghost()
-                                            .on_click(move |_, _, cx| {
-                                                ent.update(cx, |st, cx| {
-                                                    st.active_tab = tab;
-                                                    st.refresh_data();
-                                                    cx.notify();
-                                                });
-                                            })
-                                    })),
-                            )
-                            .child(
+                            .border_0()
+                            .child(SidebarGroup::new(workspace).children([
+                                self.nav_item(
+                                    ActiveTab::Home,
+                                    home.into(),
+                                    IconName::LayoutDashboard,
+                                    active_tab,
+                                ),
+                                self.nav_item(
+                                    ActiveTab::History,
+                                    history.into(),
+                                    IconName::Inbox,
+                                    active_tab,
+                                ),
+                            ]))
+                            .child(SidebarGroup::new(voice).children([
+                                self.nav_item(
+                                    ActiveTab::Models,
+                                    models.into(),
+                                    IconName::Cpu,
+                                    active_tab,
+                                ),
+                                self.nav_item(
+                                    ActiveTab::Personalization,
+                                    personalization.into(),
+                                    IconName::CircleUser,
+                                    active_tab,
+                                ),
+                                self.nav_item(
+                                    ActiveTab::Dictionary,
+                                    dictionary.into(),
+                                    IconName::BookOpen,
+                                    active_tab,
+                                ),
+                            ]))
+                            .child(SidebarGroup::new(app_group).children([
+                                self.nav_item(
+                                    ActiveTab::Settings,
+                                    settings.into(),
+                                    IconName::Settings,
+                                    active_tab,
+                                ),
+                                self.nav_item(
+                                    ActiveTab::About,
+                                    about.into(),
+                                    IconName::Info,
+                                    active_tab,
+                                ),
+                            ]))
+                            .footer(
                                 div()
                                     .w_full()
                                     .min_w_0()
@@ -559,8 +462,12 @@ impl Render for MainWindowView {
                             .min_w_0()
                             .min_h_0()
                             .overflow_hidden()
-                            .child(
-                                v_flex()
+                            .child(match active_tab {
+                                ActiveTab::Settings => {
+                                    render_settings(&self.state, &self.settings_ui, cx)
+                                        .into_any_element()
+                                }
+                                other => v_flex()
                                     .id("main-scroll-area")
                                     .size_full()
                                     .min_w_0()
@@ -569,7 +476,7 @@ impl Render for MainWindowView {
                                     .pb_6()
                                     .when(is_fullscreen, |el| el.pt_6())
                                     .when(!is_fullscreen, |el| el.pt_2())
-                                    .child(match active_tab {
+                                    .child(match other {
                                         ActiveTab::Home => {
                                             render_home(&self.state, cx).into_any_element()
                                         }
@@ -593,15 +500,13 @@ impl Render for MainWindowView {
                                             cx,
                                         )
                                         .into_any_element(),
-                                        ActiveTab::Settings => {
-                                            render_settings(&self.state, &self.settings_inputs, cx)
-                                                .into_any_element()
-                                        }
                                         ActiveTab::About => {
                                             render_about(&self.state, cx).into_any_element()
                                         }
-                                    }),
-                            ),
+                                        ActiveTab::Settings => div().into_any_element(),
+                                    })
+                                    .into_any_element(),
+                            }),
                     ),
             )
     }

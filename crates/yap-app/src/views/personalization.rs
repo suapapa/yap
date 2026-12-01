@@ -1,7 +1,7 @@
 use crate::state::AppState;
 use crate::views::ui::{
-    card_box, choice_item, choice_select, choice_select_row, eid, muted_label, new_choice_select,
-    sync_choice_select, ChoiceItem,
+    choice_item, choice_select, choice_select_row, eid, muted_label, new_choice_select,
+    page_header, section, sync_choice_select, ChoiceItem,
 };
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
@@ -357,25 +357,12 @@ pub fn render_personalization(
     v_flex()
         .gap_5()
         .w_full()
+        .child(page_header(page_title, None, &theme))
         .child(
-            div()
-                .text_xl()
-                .font_weight(FontWeight::BOLD)
-                .text_color(theme.foreground)
-                .child(page_title),
-        )
-        .child(
-            card_box(&theme).child(
+            section(polish_style_label.clone()).child(
                 v_flex()
                     .gap_3()
-                    .child(choice_select_row(
-                        div()
-                            .text_sm()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme.foreground)
-                            .child(polish_style_label),
-                        &inputs.polish_style,
-                    ))
+                    .child(choice_select_row(polish_style_label, &inputs.polish_style))
                     .child(muted_label(personal_instructions, &theme))
                     .child(Input::new(&inputs.personal_prompt))
                     .child(
@@ -437,20 +424,14 @@ pub fn render_personalization(
             ),
         )
         .child(
-            card_box(&theme).child(
+            section(active_scene_label).child(
                 v_flex()
                     .gap_3()
                     .child(
                         h_flex()
                             .justify_between()
                             .items_center()
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(theme.foreground)
-                                    .child(active_scene_label),
-                            )
+                            .child(div())
                             .child(
                                 h_flex()
                                     .gap_2()
@@ -508,10 +489,7 @@ pub fn render_personalization(
                                     }),
                             ),
                     )
-                    .child(choice_select_row(
-                        muted_label(select_scene_label, &theme),
-                        &inputs.active_scene,
-                    ))
+                    .child(choice_select_row(select_scene_label, &inputs.active_scene))
                     .when(!custom_scenes.is_empty(), |el| {
                         el.child(muted_label(my_scenes, &theme)).child(
                             v_flex().gap_2().children(custom_scenes.into_iter().map(|cs| {
@@ -616,34 +594,28 @@ pub fn render_personalization(
             ),
         )
         .child(
-            card_box(&theme).child(
+            section(context_label).child(
                 v_flex()
                     .gap_3()
                     .child(
                         h_flex()
                             .justify_between()
                             .items_center()
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(theme.foreground)
-                                    .child(context_label),
-                            )
+                            .child(muted_label(context_hint, &theme))
                             .child({
                                 let ent = state_entity.clone();
                                 Switch::new("context-adapt-switch")
                                     .checked(context_enabled)
                                     .on_change(move |checked, window, cx| {
                                         ent.update(cx, |st, cx| {
-                                            st.config.personalization.context_adaptation_enabled = *checked;
+                                            st.config.personalization.context_adaptation_enabled =
+                                                *checked;
                                             st.save_config(cx, Some(window));
                                             cx.notify();
                                         });
                                     })
                             }),
                     )
-                    .child(muted_label(context_hint, &theme))
                     .child(muted_label(mapping_multi_hint, &theme))
                     .child(
                         h_flex()

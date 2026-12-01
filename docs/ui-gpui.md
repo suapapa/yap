@@ -54,7 +54,9 @@ Mutating config from UI always goes through `st.save_config(cx, Some(window))`, 
 - `personalization.rs`: `PolishStyle` selector, personal instructions, live LLM preview button, built-in & custom scenes with JSON import/export (`rfd::FileDialog`), context adaptation switch & per-app `AppMapping` CRUD.
 - `dictionary.rs`: `Vocabulary` & `Correction Rules` subtabs, import (`.json`/`.csv`/`.txt`) & JSON export via `rfd::FileDialog`.
 - `settings.rs`: `HotkeyMode` (`Hold`/`Toggle`), per-mode shortcut guide rows for Dictation / Ask / Translate (current keycaps + Dictation presets / restore defaults), `OutputMode`, selected-text & capsule auto-hide switches, translation target language, microphone picker, theme, UI language (`ko`/`en`), and macOS permission status/shortcut buttons.
-- `ui.rs`: Shared helpers `muted_label`, `card_box`, `keycap_row`, `shortcut_badge`, and `eid(prefix, key)` for unique GPUI `ElementId` generation inside `.children(...)` iterators.
+- `ui.rs`: Shared helpers `page_header`, `section` / `surface` (`GroupBox`), `empty_state`, `muted_label`, `keycap_row` (`Kbd`), `shortcut_badge`, `choice_select_row` (`Form`/`Field`), and `eid(prefix, key)` for unique GPUI `ElementId` generation inside `.children(...)` iterators.
+- Main navigation uses `Sidebar` / `SidebarGroup` / `SidebarMenuItem` (Workspace / Voice / App groups).
+- Settings tab uses the `gpui-kit` `Settings` framework (`SettingPage` / `SettingGroup` / `SettingItem` / `SettingField`) with a persistent `SettingsState`.
 
 ---
 

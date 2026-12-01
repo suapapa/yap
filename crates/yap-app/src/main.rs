@@ -4,7 +4,7 @@ mod tray;
 mod views;
 
 use crate::assets::YapAssets;
-use crate::state::{apply_theme, AppState};
+use crate::state::{apply_theme, AppState, AppStateHandle};
 use crate::tray::{init_tray, TrayAction};
 use crate::views::ask_panel::AskPanelView;
 use crate::views::capsule::CapsuleView;
@@ -60,6 +60,7 @@ fn main() {
             apply_theme(cfg.theme, None, cx);
 
             let state_entity = cx.new(|_| AppState::new(Arc::clone(&engine)));
+            cx.set_global(AppStateHandle(state_entity.clone()));
 
             // Tray icon (kept alive for app lifetime)
             let (tray_tx, tray_rx) = async_channel::unbounded::<TrayAction>();

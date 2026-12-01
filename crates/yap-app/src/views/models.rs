@@ -1,6 +1,7 @@
 use crate::state::{AppState, ModelsSubTab};
 use crate::views::ui::{
-    card_box, choice_item, muted_label, new_choice_select, sync_choice_select, ChoiceItem,
+    choice_item, muted_label, new_choice_select, page_header, surface, sync_choice_select,
+    ChoiceItem,
 };
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
@@ -414,13 +415,7 @@ pub fn render_models(
                 .gap_3()
                 .justify_between()
                 .items_center()
-                .child(
-                    div()
-                        .text_xl()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(theme.foreground)
-                        .child(title),
-                )
+                .child(page_header(title, None, &theme).flex_1().min_w_0())
                 .child({
                     let ent = state_entity.clone();
                     TabBar::new("models-subtabs")
@@ -479,7 +474,7 @@ fn render_stt_tab(
         .gap_4()
         .w_full()
         .child(
-            card_box(theme).child(
+            surface().child(
                 v_flex()
                     .gap_3()
                     .child(
@@ -499,7 +494,7 @@ fn render_stt_tab(
             ),
         )
         .child(
-            card_box(theme).child(
+            surface().child(
                 v_flex()
                     .gap_3()
                     .when_some(apple_avail, |el, avail| {
@@ -705,7 +700,7 @@ fn render_llm_tab(
         .gap_4()
         .w_full()
         .child(
-            card_box(theme).child(
+            surface().child(
                 h_flex()
                     .justify_between()
                     .items_center()
@@ -736,7 +731,7 @@ fn render_llm_tab(
             ),
         )
         .child(
-            card_box(theme).child(
+            surface().child(
                 v_flex()
                     .gap_3()
                     .child(
@@ -756,7 +751,7 @@ fn render_llm_tab(
             ),
         )
         .child(
-            card_box(theme).child(
+            surface().child(
                 v_flex()
                     .gap_3()
                     .child(muted_label(base_url_label, theme))

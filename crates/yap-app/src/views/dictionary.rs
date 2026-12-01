@@ -1,5 +1,5 @@
 use crate::state::{AppState, DictSubTab};
-use crate::views::ui::{card_box, eid, muted_label};
+use crate::views::ui::{eid, empty_state, surface};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::switch::Switch;
@@ -203,13 +203,13 @@ fn render_vocab_tab(
                 }),
         )
         .child(
-            card_box(theme).child(
+            surface().child(
                 div()
                     .flex()
                     .flex_wrap()
                     .gap_2()
                     .when(words.is_empty(), |el| {
-                        el.child(muted_label(empty_vocab, theme))
+                        el.child(empty_state(empty_vocab.clone(), None))
                     })
                     .children(words.into_iter().map(|word| {
                         let ent = state_entity.clone();
@@ -295,7 +295,7 @@ fn render_rules_tab(
                 }),
         )
         .when(rules.is_empty(), |el| {
-            el.child(card_box(theme).child(muted_label(no_corrections, theme)))
+            el.child(empty_state(no_corrections.clone(), None))
         })
         .children(rules.into_iter().map(|rule| {
             let id = rule.id;
