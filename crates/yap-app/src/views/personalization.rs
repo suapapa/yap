@@ -1,0 +1,548 @@
+use crate::state::AppState;
+use crate::views::ui::{card_box, eid, muted_label};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::switch::Switch;
+use gpui_kit::component::tag::Tag;
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Selectable as _, Sizable as _};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use std::collections::HashSet;
+use yap_core::app_detector::{AppMapping, ContextFamily};
+use yap_core::config::PolishStyle;
+use yap_scenes::scenes::{
+    import_custom_scenes_json, serialize_custom_scenes, CustomScene, BUILTIN_SCENES,
+};
+
+pub struct PersonalizationInputs {
+    pub personal_prompt: Entity<InputState>,
+    pub new_scene_name: Entity<InputState>,
+    pub new_scene_prompt: Entity<InputState>,
+    pub app_id: Entity<InputState>,
+    pub app_name: Entity<InputState>,
+}
+
+impl PersonalizationInputs {
+    pub fn new(state_entity: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Self {
+        let (
+            default_personal,
+            placeholder_prompt,
+            scene_name,
+            scene_prompt,
+            placeholder_app_id,
+            placeholder_app_name,
+        ) = {
+            let s = state_entity.read(cx);
+            (
+                s.config.personalization.personal_style_prompt.clone(),
+                s.i18n.t("personalization.placeholderPrompt"),
+                s.i18n.t("scenes.sceneName"),
+                s.i18n.t("personalization.placeholderScenePrompt"),
+                s.i18n.t("personalization.placeholderAppId"),
+                s.i18n.t("personalization.placeholderAppName"),
+            )
+        };
+        let personal_prompt = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(placeholder_prompt)
+                .default_value(&default_personal)
+        });
+        let new_scene_name = cx.new(|cx| InputState::new(window, cx).placeholder(scene_name));
+        let new_scene_prompt = cx.new(|cx| InputState::new(window, cx).placeholder(scene_prompt));
+        let app_id = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder_app_id));
+        let app_name = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder_app_name));
+        Self {
+            personal_prompt,
+            new_scene_name,
+            new_scene_prompt,
+            app_id,
+            app_name,
+        }
+    }
+}
+
+pub fn render_personalization(
+    state_entity: &Entity<AppState>,
+    inputs: &PersonalizationInputs,
+    cx: &mut App,
+) -> impl IntoElement {
+    let theme = cx.theme().clone();
+    let (
+        style,
+        active_scene_id,
+        custom_scenes,
+        context_enabled,
+        mappings,
+        preview_view,
+        page_title,
+        polish_style_label,
+        personal_instructions,
+        save_instructions,
+        test_preview,
+        active_scene_label,
+        import_label,
+        export_label,
+        my_scenes,
+        add_scene,
+        delete_label,
+        context_label,
+        map_work_chat,
+        remove_label,
+        styles,
+    ) = {
+        let s = state_entity.read(cx);
+        let active_scene_id = s.config.personalization.active_scene_id.clone();
+        let custom_scenes = s.config.personalization.custom_scenes.clone();
+        let active_name = custom_scenes
+            .iter()
+            .find(|cs| cs.id == active_scene_id)
+            .map(|cs| cs.name.as_str())
+            .or_else(|| {
+                BUILTIN_SCENES
+                    .iter()
+                    .find(|sc| sc.id == active_scene_id)
+                    .map(|sc| sc.id.trim_start_matches("builtin_"))
+            })
+            .unwrap_or(active_scene_id.as_str())
+            .replace('_', " ");
+        let preview_view = s.scene_preview_output.as_ref().map(|res| match res {
+            Ok(txt) => Ok(s
+                .i18n
+                .t_args("personalization.previewPrefix", &[("text", txt)])),
+            Err(err) => Err(err.clone()),
+        });
+        (
+            s.config.personalization.polish_style,
+            active_scene_id,
+            custom_scenes,
+            s.config.personalization.context_adaptation_enabled,
+            s.app_mappings.clone(),
+            preview_view,
+            s.i18n.t("personalization.pageTitle"),
+            s.i18n.t("settings.polishStyle"),
+            s.i18n.t("personalization.personalInstructions"),
+            s.i18n.t("personalization.saveInstructions"),
+            s.i18n.t("personalization.testPreview"),
+            s.i18n
+                .t_args("scenes.activeScene", &[("name", &active_name)]),
+            s.i18n.t("scenes.import"),
+            s.i18n.t("scenes.export"),
+            s.i18n.t("scenes.myScenes"),
+            s.i18n.t("personalization.addScene"),
+            s.i18n.t("dictionary.delete"),
+            s.i18n.t("settings.contextAdaptation"),
+            s.i18n.t("personalization.mapWorkChat"),
+            s.i18n.t("translationTargets.remove"),
+            [
+                (PolishStyle::Off, s.i18n.t("home.shortcutOff")),
+                (
+                    PolishStyle::Minimal,
+                    s.i18n.t("settings.polishStyleMinimal"),
+                ),
+                (PolishStyle::Clean, s.i18n.t("settings.polishStyleClean")),
+                (
+                    PolishStyle::Structured,
+                    s.i18n.t("settings.polishStyleStructured"),
+                ),
+                (
+                    PolishStyle::Professional,
+                    s.i18n.t("settings.polishStyleProfessional"),
+                ),
+                (PolishStyle::Custom, s.i18n.t("personalization.styleCustom")),
+            ],
+        )
+    };
+
+    v_flex()
+        .gap_5()
+        .w_full()
+        .child(
+            div()
+                .text_xl()
+                .font_weight(FontWeight::BOLD)
+                .text_color(theme.foreground)
+                .child(page_title),
+        )
+        .child(
+            card_box(&theme).child(
+                v_flex()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme.foreground)
+                            .child(polish_style_label),
+                    )
+                    .child(h_flex().gap_2().flex_wrap().children(styles.into_iter().map(
+                        |(st_val, label)| {
+                            let ent = state_entity.clone();
+                            Button::new(eid("style-btn", st_val.as_str()))
+                                .label(label)
+                                .small()
+                                .selected(style == st_val)
+                                .outline()
+                                .on_click(move |_, window, cx| {
+                                    ent.update(cx, |st, cx| {
+                                        st.config.personalization.polish_style = st_val;
+                                        st.save_config(cx, Some(window));
+                                        cx.notify();
+                                    });
+                                })
+                        },
+                    )))
+                    .child(muted_label(personal_instructions, &theme))
+                    .child(Input::new(&inputs.personal_prompt))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child({
+                                let ent = state_entity.clone();
+                                let inp = inputs.personal_prompt.clone();
+                                Button::new("save-personal-prompt")
+                                    .label(save_instructions)
+                                    .small()
+                                    .primary()
+                                    .on_click(move |_, window, cx| {
+                                        let val = inp.read(cx).value().to_string();
+                                        ent.update(cx, |st, cx| {
+                                            st.config.personalization.personal_style_prompt = val;
+                                            st.save_config(cx, Some(window));
+                                            cx.notify();
+                                        });
+                                    })
+                            })
+                            .child({
+                                let ent = state_entity.clone();
+                                Button::new("preview-scene-btn")
+                                    .label(test_preview)
+                                    .small()
+                                    .outline()
+                                    .on_click(move |_, _, cx| {
+                                        let res = ent
+                                            .read(cx)
+                                            .engine
+                                            .preview_scene(
+                                                "um hey team i wanted to let you know we shipped the local whisper support today and uh please test it out",
+                                                ContextFamily::WorkChat,
+                                            )
+                                            .map_err(|e| e.to_string());
+                                        ent.update(cx, |st, cx| {
+                                            st.scene_preview_output = Some(res);
+                                            cx.notify();
+                                        });
+                                    })
+                            }),
+                    )
+                    .when_some(preview_view, |el, res| {
+                        el.child(match res {
+                            Ok(preview_text) => div()
+                                .p_2()
+                                .rounded_md()
+                                .bg(theme.background)
+                                .border_1()
+                                .border_color(theme.border)
+                                .text_sm()
+                                .text_color(theme.foreground)
+                                .child(preview_text)
+                                .into_any_element(),
+                            Err(err) => Tag::danger().child(err).into_any_element(),
+                        })
+                    }),
+            ),
+        )
+        .child(
+            card_box(&theme).child(
+                v_flex()
+                    .gap_3()
+                    .child(
+                        h_flex()
+                            .justify_between()
+                            .items_center()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(theme.foreground)
+                                    .child(active_scene_label),
+                            )
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .child({
+                                        let ent = state_entity.clone();
+                                        Button::new("import-scenes-btn")
+                                            .label(import_label)
+                                            .small()
+                                            .outline()
+                                            .on_click(move |_, window, cx| {
+                                                if let Some(path) = rfd::FileDialog::new()
+                                                    .add_filter("JSON", &["json"])
+                                                    .pick_file()
+                                                {
+                                                    if let Ok(raw) = std::fs::read_to_string(&path) {
+                                                        ent.update(cx, |st, cx| {
+                                                            let existing: HashSet<String> = st
+                                                                .config
+                                                                .personalization
+                                                                .custom_scenes
+                                                                .iter()
+                                                                .map(|s| s.id.clone())
+                                                                .collect();
+                                                            if let Ok(res) = import_custom_scenes_json(
+                                                                &raw,
+                                                                &existing,
+                                                                || format!("custom_{}", chrono::Utc::now().timestamp_millis()),
+                                                                || chrono::Utc::now().to_rfc3339(),
+                                                            ) {
+                                                                st.config.personalization.custom_scenes.extend(res.scenes);
+                                                                st.save_config(cx, Some(window));
+                                                                cx.notify();
+                                                            }
+                                                        });
+                                                    }
+                                                }
+                                            })
+                                    })
+                                    .child({
+                                        let ent = state_entity.clone();
+                                        Button::new("export-scenes-btn")
+                                            .label(export_label)
+                                            .small()
+                                            .outline()
+                                            .on_click(move |_, _, cx| {
+                                                let scenes = ent.read(cx).config.personalization.custom_scenes.clone();
+                                                let json = serialize_custom_scenes(&scenes, None);
+                                                if let Some(path) = rfd::FileDialog::new()
+                                                    .set_file_name("yap-scenes.json")
+                                                    .save_file()
+                                                {
+                                                    let _ = std::fs::write(path, json);
+                                                }
+                                            })
+                                    }),
+                            ),
+                    )
+                    .child(
+                        h_flex().gap_2().flex_wrap().children(BUILTIN_SCENES.iter().map(|sc| {
+                            let selected = active_scene_id == sc.id;
+                            let ent = state_entity.clone();
+                            let sid = sc.id;
+                            let label = sid.trim_start_matches("builtin_").replace('_', " ");
+                            Button::new(eid("scene-bi", sid))
+                                .label(label)
+                                .small()
+                                .selected(selected)
+                                .outline()
+                                .on_click(move |_, window, cx| {
+                                    ent.update(cx, |st, cx| {
+                                        st.config.personalization.active_scene_id = sid.to_string();
+                                        st.save_config(cx, Some(window));
+                                        cx.notify();
+                                    });
+                                })
+                        })),
+                    )
+                    .when(!custom_scenes.is_empty(), |el| {
+                        el.child(muted_label(my_scenes, &theme)).child(
+                            v_flex().gap_2().children(custom_scenes.into_iter().map(|cs| {
+                                let selected = active_scene_id == cs.id;
+                                let cid = cs.id.clone();
+                                let cid_del = cs.id.clone();
+                                let ent1 = state_entity.clone();
+                                let ent2 = state_entity.clone();
+                                let delete_label = delete_label.clone();
+                                h_flex()
+                                    .w_full()
+                                    .min_w_0()
+                                    .gap_2()
+                                    .justify_between()
+                                    .items_center()
+                                    .p_2()
+                                    .rounded_md()
+                                    .bg(theme.background)
+                                    .border_1()
+                                    .border_color(theme.border)
+                                    .child(
+                                        h_flex()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .gap_2()
+                                            .items_center()
+                                            .child(
+                                                Button::new(eid("sel-cs", &cid))
+                                                    .label(cs.name)
+                                                    .small()
+                                                    .selected(selected)
+                                                    .ghost()
+                                                    .flex_shrink_0()
+                                                    .on_click(move |_, window, cx| {
+                                                        ent1.update(cx, |st, cx| {
+                                                            st.config.personalization.active_scene_id = cid.clone();
+                                                            st.save_config(cx, Some(window));
+                                                            cx.notify();
+                                                        });
+                                                    }),
+                                            )
+                                            .child(
+                                                muted_label(cs.prompt_template, &theme)
+                                                    .flex_1()
+                                                    .min_w_0(),
+                                            ),
+                                    )
+                                    .child(
+                                        Button::new(eid("del-cs", &cid_del))
+                                            .label(delete_label)
+                                            .small()
+                                            .ghost()
+                                            .flex_shrink_0()
+                                            .on_click(move |_, window, cx| {
+                                                ent2.update(cx, |st, cx| {
+                                                    st.config.personalization.custom_scenes.retain(|x| x.id != cid_del);
+                                                    st.save_config(cx, Some(window));
+                                                    cx.notify();
+                                                });
+                                            }),
+                                    )
+                            })),
+                        )
+                    })
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(div().w(px(180.)).child(Input::new(&inputs.new_scene_name)))
+                            .child(div().flex_1().child(Input::new(&inputs.new_scene_prompt)))
+                            .child({
+                                let ent = state_entity.clone();
+                                let n_inp = inputs.new_scene_name.clone();
+                                let p_inp = inputs.new_scene_prompt.clone();
+                                Button::new("add-custom-scene")
+                                    .label(add_scene)
+                                    .small()
+                                    .primary()
+                                    .on_click(move |_, window, cx| {
+                                        let name = n_inp.read(cx).value().trim().to_string();
+                                        let prompt = p_inp.read(cx).value().trim().to_string();
+                                        if name.is_empty() || prompt.is_empty() {
+                                            return;
+                                        }
+                                        let now = chrono::Utc::now().to_rfc3339();
+                                        let id = format!("custom_{}", chrono::Utc::now().timestamp_millis());
+                                        ent.update(cx, |st, cx| {
+                                            st.config.personalization.custom_scenes.push(CustomScene {
+                                                id: id.clone(),
+                                                name,
+                                                description: String::new(),
+                                                prompt_template: prompt,
+                                                created_at: now.clone(),
+                                                updated_at: now,
+                                            });
+                                            st.config.personalization.active_scene_id = id;
+                                            st.save_config(cx, Some(window));
+                                            cx.notify();
+                                        });
+                                        n_inp.update(cx, |i, cx| i.set_value("", window, cx));
+                                        p_inp.update(cx, |i, cx| i.set_value("", window, cx));
+                                    })
+                            }),
+                    ),
+            ),
+        )
+        .child(
+            card_box(&theme).child(
+                v_flex()
+                    .gap_3()
+                    .child(
+                        h_flex()
+                            .justify_between()
+                            .items_center()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(theme.foreground)
+                                    .child(context_label),
+                            )
+                            .child({
+                                let ent = state_entity.clone();
+                                Switch::new("context-adapt-switch")
+                                    .checked(context_enabled)
+                                    .on_change(move |checked, window, cx| {
+                                        ent.update(cx, |st, cx| {
+                                            st.config.personalization.context_adaptation_enabled = *checked;
+                                            st.save_config(cx, Some(window));
+                                            cx.notify();
+                                        });
+                                    })
+                            }),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(div().flex_1().child(Input::new(&inputs.app_id)))
+                            .child(div().w(px(160.)).child(Input::new(&inputs.app_name)))
+                            .child({
+                                let ent = state_entity.clone();
+                                let id_i = inputs.app_id.clone();
+                                let nm_i = inputs.app_name.clone();
+                                Button::new("add-app-mapping")
+                                    .label(map_work_chat)
+                                    .small()
+                                    .outline()
+                                    .on_click(move |_, window, cx| {
+                                        let id = id_i.read(cx).value().trim().to_string();
+                                        let name = nm_i.read(cx).value().trim().to_string();
+                                        if id.is_empty() {
+                                            return;
+                                        }
+                                        ent.update(cx, |st, cx| {
+                                            let _ = st.engine.db.upsert_app_mapping(&AppMapping {
+                                                app_identifier: id.clone(),
+                                                display_name: if name.is_empty() { id } else { name },
+                                                family: ContextFamily::WorkChat,
+                                                custom_scene_id: None,
+                                            });
+                                            st.refresh_data();
+                                            cx.notify();
+                                        });
+                                        id_i.update(cx, |i, cx| i.set_value("", window, cx));
+                                        nm_i.update(cx, |i, cx| i.set_value("", window, cx));
+                                    })
+                            }),
+                    )
+                    .children(mappings.into_iter().map(|m| {
+                        let ent = state_entity.clone();
+                        let id = m.app_identifier.clone();
+                        let remove_label = remove_label.clone();
+                        h_flex()
+                            .justify_between()
+                            .items_center()
+                            .p_2()
+                            .rounded_md()
+                            .bg(theme.background)
+                            .border_1()
+                            .border_color(theme.border)
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .items_center()
+                                    .child(div().text_sm().text_color(theme.foreground).child(m.display_name))
+                                    .child(Tag::secondary().child(m.family.display_name())),
+                            )
+                            .child(
+                                Button::new(eid("del-map", &id))
+                                    .label(remove_label)
+                                    .small()
+                                    .ghost()
+                                    .on_click(move |_, _, cx| {
+                                        ent.update(cx, |st, cx| {
+                                            let _ = st.engine.db.delete_app_mapping(&id);
+                                            st.refresh_data();
+                                            cx.notify();
+                                        });
+                                    }),
+                            )
+                    })),
+            ),
+        )
+}

@@ -1,0 +1,38 @@
+{
+  "unit": "src/lib/scenes/",
+  "files": 5,
+  "fingerprint": "75db38e307b1d6cb",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false
+  },
+  "cases": 835,
+  "cases_hash": "26fa2441b2344544",
+  "coverage": {
+    "lines": 315,
+    "reached": 190,
+    "files": [
+      {
+        "file": "src/lib/scenes/backupSceneMetadata.ts",
+        "lines": 75,
+        "reached": 63,
+        "missed": "35, 47-49, 53, 65-67, 76, 78-80"
+      },
+      {
+        "file": "src/lib/scenes/builtinScenes.ts",
+        "lines": 65,
+        "reached": 65,
+        "missed": ""
+      },
+      {
+        "file": "src/lib/scenes/sceneImportExport.ts",
+        "lines": 175,
+        "reached": 62,
+        "missed": "74-81, 83-97, 99-112, 114-122, 124-137, 139-141, 143-155, 157-168, 170-177, 179-186, 188-190, 192-194, 196-198"
+      }
+    ]
+  },
+  "generated": 835,
+  "dropped": 0,
+  "inapplicable": 0
+}

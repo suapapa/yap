@@ -1,0 +1,65 @@
+# Rust / Cargo
+/target/
+rust/units/*/target/
+**/*.rs.bk
+*.pdb
+*.profraw
+*.profdata
+lcov.info
+# Keep Cargo.lock tracked for reproducible binary builds (crates/yap-app)
+
+# macOS packaging & build outputs (Makefile)
+/dist/
+*.app/
+*.dmg
+*.pkg
+*.dSYM/
+*.iconset/
+
+# Signing certificates, notarization keys & local secrets
+*.p12
+*.pfx
+*.p8
+*.cer
+*.crt
+*.pem
+*.key
+*.mobileprovision
+*.provisionprofile
+.env
+.env.*
+!.env.example
+
+# Historical rust-anything verification unit artifacts
+*.node
+rust/units/*/.rust-anything/
+
+# Local runtime, database & log files
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Editors & IDEs
+.vscode/
+.idea/
+*.iml
+*.swp
+*.swo
+*~
+
+# AI
+.agents/
+skills-lock.json

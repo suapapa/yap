@@ -1,0 +1,10 @@
+pub mod ask_panel;
+pub mod capsule;
+pub mod dictionary;
+pub mod history;
+pub mod home;
+pub mod main_window;
+pub mod models;
+pub mod personalization;
+pub mod settings;
+pub mod ui;

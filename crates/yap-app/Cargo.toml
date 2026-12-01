@@ -1,0 +1,25 @@
+[package]
+name = "yap-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "yap"
+path = "src/main.rs"
+
+[dependencies]
+yap-scenes.workspace = true
+yap-core.workspace = true
+anyhow.workspace = true
+async-channel.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+gpui-kit.workspace = true
+tray-icon.workspace = true
+rfd.workspace = true
+chrono.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+raw-window-handle.workspace = true

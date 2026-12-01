@@ -1,0 +1,116 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/Users/suapapa/ws_suapapa/opentypeless",
+  "unit": "src/lib/scenes/",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "scenes-rs",
+  "exports": [
+    {
+      "name": "isReservedSceneId",
+      "file": "src/lib/scenes/backupSceneMetadata.ts",
+      "line": 22,
+      "params": [
+        {
+          "name": "id",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "restoreActiveScene",
+      "file": "src/lib/scenes/backupSceneMetadata.ts",
+      "line": 39,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "ActiveScene | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "restoreSystemOverrides",
+      "file": "src/lib/scenes/backupSceneMetadata.ts",
+      "line": 56,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "unknown[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "SystemSceneOverride[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "restoreFamilyAssignments",
+      "file": "src/lib/scenes/backupSceneMetadata.ts",
+      "line": 71,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "unknown[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "FamilySceneAssignment[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "serializeCustomScenes",
+      "file": "src/lib/scenes/sceneImportExport.ts",
+      "line": 52,
+      "params": [
+        {
+          "name": "scenes",
+          "ts_type": "CustomScene[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "exportedAt",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "importCustomScenesJson",
+      "file": "src/lib/scenes/sceneImportExport.ts",
+      "line": 73,
+      "reason": "uses `SceneImportOptions`, which has function members"
+    }
+  ],
+  "end_state": "scaffold"
+}
