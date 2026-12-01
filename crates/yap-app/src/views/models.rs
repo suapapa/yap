@@ -823,25 +823,45 @@ mod tests {
     use gpui_kit::component::select::SelectItem as _;
 
     #[test]
-    fn stt_language_items_support_search_and_custom_codes() {
+    fn selected_stt_language_code_treats_auto_as_empty() {
         assert_eq!(selected_stt_language_code(None), "");
         assert_eq!(selected_stt_language_code(Some("auto")), "");
         assert_eq!(selected_stt_language_code(Some("multi")), "");
+    }
+
+    #[test]
+    fn selected_stt_language_code_normalizes_case() {
         assert_eq!(selected_stt_language_code(Some("KO")), "ko");
         assert_eq!(selected_stt_language_code(Some("is")), "is");
+    }
 
+    #[test]
+    fn stt_language_items_include_searchable_auto_option() {
         let items = build_stt_language_items("자동 감지", None);
         assert_eq!(items[0].code, "");
         assert!(items[0].matches("자동"));
         assert!(items[0].matches("auto"));
+    }
 
-        let korean = items.iter().find(|i| i.code == "ko").unwrap();
+    #[test]
+    fn stt_language_items_include_korean_aliases() {
+        let items = build_stt_language_items("자동 감지", None);
+        let korean = items
+            .iter()
+            .find(|i| i.code == "ko")
+            .expect("korean language item");
         assert!(korean.matches("ko"));
         assert!(korean.matches("한국어"));
         assert!(korean.matches("Korean"));
+    }
 
+    #[test]
+    fn stt_language_items_keep_custom_codes() {
         let custom_items = build_stt_language_items("Auto Detect", Some("is"));
-        let custom = custom_items.iter().find(|i| i.code == "is").unwrap();
+        let custom = custom_items
+            .iter()
+            .find(|i| i.code == "is")
+            .expect("custom language item");
         assert!(custom.title.contains("is"));
     }
 }

@@ -3,7 +3,7 @@ use crate::audio::{encode_wav_pcm16, pcm16_to_le_bytes, AudioCaptureHandle, TARG
 use crate::config::{AppConfig, PolishStyle};
 use crate::credentials::CredentialStore;
 use crate::dictionary_io::apply_correction_rules;
-use crate::error::AppError;
+use crate::error::{recover_mutex, recover_read, AppError};
 use crate::events::{CapsuleAlert, CoreEvent, PipelineState, VoiceMode};
 use crate::llm::{self, AskRequest, LlmConfig, PolishRequest};
 use crate::output::deliver_text;
@@ -51,13 +51,11 @@ impl Pipeline {
     }
 
     pub fn current_state(&self) -> PipelineState {
-        self.state.lock().map(|g| *g).unwrap_or(PipelineState::Idle)
+        *recover_mutex(&self.state, "pipeline_state")
     }
 
     fn set_state(&self, state: PipelineState, mode: VoiceMode) {
-        if let Ok(mut g) = self.state.lock() {
-            *g = state;
-        }
+        *recover_mutex(&self.state, "pipeline_state") = state;
         let _ = self
             .events
             .try_send(CoreEvent::PipelineStateChanged { state, mode });
@@ -140,9 +138,7 @@ impl Pipeline {
         let capture = match AudioCaptureHandle::start(
             config.microphone_device.as_deref(),
             move |chunk, rms| {
-                if let Ok(mut buf) = pcm_clone.lock() {
-                    buf.extend_from_slice(chunk);
-                }
+                recover_mutex(&pcm_clone, "pcm_samples").extend_from_slice(chunk);
                 let _ = events_tx.try_send(CoreEvent::AudioLevel {
                     rms,
                     level: waveform_level(rms),
@@ -204,19 +200,44 @@ impl Pipeline {
             let _ = cap.stop();
         }
 
-        let samples = sess
-            .pcm_samples
-            .lock()
-            .map(|g| g.clone())
-            .unwrap_or_default();
+        let samples = recover_mutex(&sess.pcm_samples, "pcm_samples").clone();
         if samples.is_empty() {
             self.set_state(PipelineState::Idle, mode);
             self.emit_alert("No audio captured", true);
             return Ok(());
         }
 
+        let corrected = match self.transcribe_session(&mut sess, &samples, db).await {
+            Ok(Some(text)) => text,
+            Ok(None) => return Ok(()),
+            Err(err) => return Err(err),
+        };
+
+        let cfg = recover_read(config, "config").clone();
+        let llm_cfg = llm_config_from(&cfg, creds);
+        let wav_bytes = cfg
+            .save_recording_audio
+            .then(|| encode_wav_pcm16(&samples, TARGET_SAMPLE_RATE));
+
+        if mode == VoiceMode::Ask {
+            return self
+                .finish_ask_session(sess, &cfg, &llm_cfg, db, corrected, duration_ms, wav_bytes)
+                .await;
+        }
+
+        self.finish_dictation_session(sess, &cfg, &llm_cfg, db, corrected, duration_ms, wav_bytes)
+            .await
+    }
+
+    async fn transcribe_session(
+        &self,
+        sess: &mut ActiveSession,
+        samples: &[i16],
+        db: &Database,
+    ) -> Result<Option<String>, AppError> {
+        let mode = sess.mode;
         self.set_state(PipelineState::Transcribing, mode);
-        let bytes = pcm16_to_le_bytes(&samples);
+        let bytes = pcm16_to_le_bytes(samples);
         if let Err(err) = sess.stt_provider.send_audio(&bytes).await {
             self.set_state(PipelineState::Idle, mode);
             self.emit_alert(err.to_string(), true);
@@ -231,16 +252,102 @@ impl Pipeline {
             }
         };
 
-        let cfg = config.read().map(|g| g.clone()).unwrap_or_default();
-
         if raw_text.is_empty() {
             self.set_state(PipelineState::Idle, mode);
             self.emit_alert("No speech detected", true);
-            return Ok(());
+            return Ok(None);
         }
 
         let rules = db.list_correction_rules().unwrap_or_default();
-        let corrected = apply_correction_rules(&raw_text, &rules);
+        Ok(Some(apply_correction_rules(&raw_text, &rules)))
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Ask completion needs session + config snapshots"
+    )]
+    async fn finish_ask_session(
+        &self,
+        sess: ActiveSession,
+        cfg: &AppConfig,
+        llm_cfg: &LlmConfig,
+        db: &Database,
+        corrected: String,
+        duration_ms: i64,
+        wav_bytes: Option<Vec<u8>>,
+    ) -> Result<(), AppError> {
+        let mode = VoiceMode::Ask;
+        self.set_state(PipelineState::Polishing, mode);
+        let _ = self.events.try_send(CoreEvent::AskStarted {
+            question: corrected.clone(),
+        });
+
+        let llm_provider = llm::create_provider(self.http_client.clone());
+        let events_tx = self.events.clone();
+        let ask_req = AskRequest {
+            question: corrected.clone(),
+            selected_text: sess.selected_text.clone(),
+            personalization: cfg.personalization.clone(),
+        };
+        let answer = match llm_provider
+            .ask_stream(
+                llm_cfg,
+                &ask_req,
+                Arc::new(move |chunk| {
+                    let _ = events_tx.try_send(CoreEvent::AskChunk {
+                        chunk: chunk.to_string(),
+                    });
+                }),
+            )
+            .await
+        {
+            Ok(ans) => ans,
+            Err(err) => {
+                self.set_state(PipelineState::Idle, mode);
+                self.emit_alert(err.to_string(), true);
+                return Err(err);
+            }
+        };
+
+        let history_id = self.persist_history(
+            db,
+            cfg,
+            &sess,
+            &corrected,
+            &corrected,
+            duration_ms,
+            mode,
+            Some(&answer),
+            "ok",
+            None,
+            wav_bytes.as_deref(),
+        )?;
+
+        let _ = self.events.try_send(CoreEvent::AskCompleted {
+            history_id,
+            question: corrected,
+            answer,
+        });
+        let _ = self.events.try_send(CoreEvent::HistoryUpdated);
+        self.set_state(PipelineState::Idle, mode);
+        Ok(())
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Dictation completion needs session + config snapshots"
+    )]
+    async fn finish_dictation_session(
+        &self,
+        sess: ActiveSession,
+        cfg: &AppConfig,
+        llm_cfg: &LlmConfig,
+        db: &Database,
+        corrected: String,
+        duration_ms: i64,
+        wav_bytes: Option<Vec<u8>>,
+    ) -> Result<(), AppError> {
+        let mode = sess.mode;
         let dictionary = db.list_dictionary().unwrap_or_default();
         let mappings = db.list_app_mappings().unwrap_or_default();
         let mapped_scene_id = mappings
@@ -254,91 +361,6 @@ impl Pipeline {
             cfg.translate_enabled,
             &cfg.target_lang,
         );
-
-        let llm_cfg = LlmConfig {
-            provider: cfg.llm_provider.clone(),
-            api_key: creds.get_llm_key(&cfg.llm_provider).unwrap_or_default(),
-            model: cfg.llm_model.clone(),
-            base_url: cfg.llm_base_url.clone(),
-            max_tokens: cfg.llm_max_tokens,
-            temperature: cfg.llm_temperature,
-        };
-
-        let wav_bytes = cfg
-            .save_recording_audio
-            .then(|| encode_wav_pcm16(&samples, TARGET_SAMPLE_RATE));
-
-        if mode == VoiceMode::Ask {
-            self.set_state(PipelineState::Polishing, mode);
-            let _ = self.events.try_send(CoreEvent::AskStarted {
-                question: corrected.clone(),
-            });
-            let llm_provider = llm::create_provider(self.http_client.clone());
-            let events_tx = self.events.clone();
-            let ask_req = AskRequest {
-                question: corrected.clone(),
-                selected_text: sess.selected_text.clone(),
-                personalization: cfg.personalization.clone(),
-            };
-            let answer = match llm_provider
-                .ask_stream(
-                    &llm_cfg,
-                    &ask_req,
-                    Arc::new(move |chunk| {
-                        let _ = events_tx.try_send(CoreEvent::AskChunk {
-                            chunk: chunk.to_string(),
-                        });
-                    }),
-                )
-                .await
-            {
-                Ok(ans) => ans,
-                Err(err) => {
-                    self.set_state(PipelineState::Idle, mode);
-                    self.emit_alert(err.to_string(), true);
-                    return Err(err);
-                }
-            };
-
-            let history_id = if cfg.history_enabled {
-                match db.insert_history(
-                    &sess.context.label,
-                    sess.context.family,
-                    &cfg.stt_provider,
-                    &corrected,
-                    &corrected,
-                    cfg.stt_language.as_deref(),
-                    duration_ms,
-                    VoiceMode::Ask,
-                    Some(&answer),
-                    "ok",
-                    None,
-                    wav_bytes.as_deref(),
-                ) {
-                    Ok(id) => {
-                        let _ =
-                            db.prune_history(cfg.history_max_entries, cfg.history_retention_days);
-                        id
-                    }
-                    Err(err) => {
-                        self.set_state(PipelineState::Idle, mode);
-                        self.emit_alert(err.to_string(), true);
-                        return Err(err);
-                    }
-                }
-            } else {
-                0
-            };
-
-            let _ = self.events.try_send(CoreEvent::AskCompleted {
-                history_id,
-                question: corrected,
-                answer,
-            });
-            let _ = self.events.try_send(CoreEvent::HistoryUpdated);
-            self.set_state(PipelineState::Idle, mode);
-            return Ok(());
-        }
 
         let should_run_llm = (cfg.polish_enabled
             && cfg.personalization.polish_style != PolishStyle::Off)
@@ -358,7 +380,7 @@ impl Pipeline {
                 selected_text: sess.selected_text.clone(),
                 voice_intent: intent,
             };
-            match llm_provider.polish(&llm_cfg, &polish_req).await {
+            match llm_provider.polish(llm_cfg, &polish_req).await {
                 Ok(polished) if !polished.trim().is_empty() => polished,
                 Ok(_) => corrected.clone(),
                 Err(err) => {
@@ -377,34 +399,19 @@ impl Pipeline {
             Err(err) => ("error".to_string(), Some(err.to_string())),
         };
 
-        let history_id = if cfg.history_enabled {
-            match db.insert_history(
-                &sess.context.label,
-                sess.context.family,
-                &cfg.stt_provider,
-                &corrected,
-                &final_text,
-                cfg.stt_language.as_deref(),
-                duration_ms,
-                mode,
-                None,
-                &out_status,
-                out_err.as_deref(),
-                wav_bytes.as_deref(),
-            ) {
-                Ok(id) => {
-                    let _ = db.prune_history(cfg.history_max_entries, cfg.history_retention_days);
-                    id
-                }
-                Err(err) => {
-                    self.set_state(PipelineState::Idle, mode);
-                    self.emit_alert(err.to_string(), true);
-                    return Err(err);
-                }
-            }
-        } else {
-            0
-        };
+        let history_id = self.persist_history(
+            db,
+            cfg,
+            &sess,
+            &corrected,
+            &final_text,
+            duration_ms,
+            mode,
+            None,
+            &out_status,
+            out_err.as_deref(),
+            wav_bytes.as_deref(),
+        )?;
 
         let _ = self.events.try_send(CoreEvent::TranscriptCompleted {
             history_id,
@@ -416,6 +423,64 @@ impl Pipeline {
         self.set_state(PipelineState::Idle, mode);
         Ok(())
     }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Mirrors Database::insert_history fields"
+    )]
+    fn persist_history(
+        &self,
+        db: &Database,
+        cfg: &AppConfig,
+        sess: &ActiveSession,
+        raw_text: &str,
+        polished_text: &str,
+        duration_ms: i64,
+        mode: VoiceMode,
+        answer_text: Option<&str>,
+        output_status: &str,
+        output_error: Option<&str>,
+        wav_audio: Option<&[u8]>,
+    ) -> Result<i64, AppError> {
+        if !cfg.history_enabled {
+            return Ok(0);
+        }
+        match db.insert_history(
+            &sess.context.label,
+            sess.context.family,
+            &cfg.stt_provider,
+            raw_text,
+            polished_text,
+            cfg.stt_language.as_deref(),
+            duration_ms,
+            mode,
+            answer_text,
+            output_status,
+            output_error,
+            wav_audio,
+        ) {
+            Ok(id) => {
+                let _ = db.prune_history(cfg.history_max_entries, cfg.history_retention_days);
+                Ok(id)
+            }
+            Err(err) => {
+                self.set_state(PipelineState::Idle, mode);
+                self.emit_alert(err.to_string(), true);
+                Err(err)
+            }
+        }
+    }
+}
+
+fn llm_config_from(cfg: &AppConfig, creds: &CredentialStore) -> LlmConfig {
+    LlmConfig {
+        provider: cfg.llm_provider.clone(),
+        api_key: creds.get_llm_key(&cfg.llm_provider).unwrap_or_default(),
+        model: cfg.llm_model.clone(),
+        base_url: cfg.llm_base_url.clone(),
+        max_tokens: cfg.llm_max_tokens,
+        temperature: cfg.llm_temperature,
+    }
 }
 
 #[cfg(test)]
@@ -423,10 +488,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn request_stop_while_preparing_sets_and_resets_flag() {
+    fn request_stop_while_preparing_sets_flag() {
         let (tx, _rx) = async_channel::unbounded();
         let pipeline = Pipeline::new(tx, reqwest::Client::new());
         assert!(!pipeline.cancel_before_record.load(Ordering::SeqCst));
+        pipeline.request_stop_while_preparing();
+        assert!(pipeline.cancel_before_record.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn request_stop_while_preparing_can_be_consumed() {
+        let (tx, _rx) = async_channel::unbounded();
+        let pipeline = Pipeline::new(tx, reqwest::Client::new());
         pipeline.request_stop_while_preparing();
         assert!(pipeline.cancel_before_record.swap(false, Ordering::SeqCst));
         assert!(!pipeline.cancel_before_record.load(Ordering::SeqCst));

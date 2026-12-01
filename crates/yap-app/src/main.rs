@@ -43,7 +43,13 @@ fn main() {
         .with_env_filter(EnvFilter::from_default_env().add_directive(tracing::Level::INFO.into()))
         .init();
 
-    let engine = YapEngine::initialize().expect("Failed to initialize YapEngine");
+    let engine = match YapEngine::initialize() {
+        Ok(engine) => engine,
+        Err(err) => {
+            eprintln!("Failed to initialize YapEngine: {err:#}");
+            std::process::exit(1);
+        }
+    };
 
     gpui_kit::application()
         .with_assets(YapAssets)
@@ -169,7 +175,7 @@ fn main() {
             let st_ev = state_entity.clone();
             let cap_ev = Rc::clone(&capsule_handle);
             let ask_ev = Rc::clone(&ask_handle);
-            let hk_mgr_ev = hotkey_mgr.clone();
+            let hk_mgr_ev = hotkey_mgr;
             let reg_ev = Rc::clone(&registered_hotkeys);
             let eng_ev = Arc::clone(&engine);
 
@@ -441,10 +447,9 @@ fn open_capsule_window(
         built = Some(view.clone());
         view
     })?;
-    Ok((
-        window.into(),
-        built.expect("open_capsule_window ran its build closure"),
-    ))
+    let view =
+        built.ok_or_else(|| anyhow::anyhow!("open_capsule_window build closure did not run"))?;
+    Ok((window.into(), view))
 }
 
 fn open_ask_window(

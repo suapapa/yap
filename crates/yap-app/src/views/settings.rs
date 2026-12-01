@@ -680,9 +680,9 @@ pub fn render_settings(
                                     .items_center()
                                     .child(muted_label(accessibility_label, &theme))
                                     .child(if ax_ok {
-                                        Tag::success().child(granted_label.clone())
+                                        Tag::success().child(granted_label)
                                     } else {
-                                        Tag::warning().child(not_granted_label.clone())
+                                        Tag::warning().child(not_granted_label)
                                     }),
                             )
                             .child(
@@ -718,9 +718,9 @@ pub fn render_settings(
                                     .items_center()
                                     .child(muted_label(apple_speech_label, &theme))
                                     .child(if speech_avail.ready {
-                                        Tag::success().child(speech_ready_label.clone())
+                                        Tag::success().child(speech_ready_label)
                                     } else {
-                                        Tag::secondary().child(check_settings_label.clone())
+                                        Tag::secondary().child(check_settings_label)
                                     }),
                             )
                             .child(

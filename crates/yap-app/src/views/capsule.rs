@@ -29,10 +29,7 @@ impl Render for CapsuleView {
         let alert = s.alert.clone();
         let ask_label = s.i18n.t("ask.title");
 
-        let elapsed_secs = s
-            .recording_started_at
-            .map(|t| t.elapsed().as_secs())
-            .unwrap_or(0);
+        let elapsed_secs = s.recording_started_at.map_or(0, |t| t.elapsed().as_secs());
         let timer_text = format!("{:02}:{:02}", elapsed_secs / 60, elapsed_secs % 60);
 
         let status_label = if let Some(ref a) = alert {

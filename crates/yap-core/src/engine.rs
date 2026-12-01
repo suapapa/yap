@@ -3,7 +3,7 @@ use crate::audio::{list_input_devices, AudioInputDevice};
 use crate::config::{load_config, save_config, AppConfig, HotkeyMode};
 use crate::credentials::CredentialStore;
 use crate::dictionary_io::apply_correction_rules;
-use crate::error::AppError;
+use crate::error::{recover_mutex, recover_read, recover_write, AppError};
 use crate::events::{CoreEvent, PipelineState, VoiceMode};
 use crate::hotkey::{HotkeyEvent, HotkeyRole, HotkeyTriggerState, NativeHotkeyController};
 use crate::llm::{self, LlmConfig, PolishRequest};
@@ -43,8 +43,7 @@ impl YapEngine {
         let creds = CredentialStore::default();
         let http_client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(60))
-            .build()
-            .map_err(|e| AppError::Network(e.to_string()))?;
+            .build()?;
 
         let (events_tx, events_rx) = async_channel::unbounded();
         let pipeline = Pipeline::new(events_tx.clone(), http_client.clone());
@@ -77,12 +76,8 @@ impl YapEngine {
         let cfg = self.get_config();
         controller.update_native_roles(&cfg.hotkeys);
 
-        if let Ok(mut guard) = self.hotkey_error.lock() {
-            *guard = native_err.clone();
-        }
-        if let Ok(mut guard) = self.hotkeys.lock() {
-            *guard = Some(controller);
-        }
+        *recover_mutex(&self.hotkey_error, "hotkey_error") = native_err.clone();
+        *recover_mutex(&self.hotkeys, "hotkeys") = Some(controller);
         let _ = self.events_tx.try_send(CoreEvent::HotkeyError(native_err));
     }
 
@@ -142,26 +137,31 @@ impl YapEngine {
         }
     }
 
+    /// Returns a snapshot of the current config.
+    ///
+    /// Recovers from a poisoned `RwLock` by logging and cloning the inner value
+    /// rather than substituting [`AppConfig::default`], which would silently wipe settings.
     pub fn get_config(&self) -> AppConfig {
-        self.config.read().map(|g| g.clone()).unwrap_or_default()
+        recover_read(&self.config, "config").clone()
     }
 
+    /// Persists and applies a new config, updating native hotkey role bindings.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AppError::Config`] / [`AppError::Json`] when the config file cannot be written.
     pub fn update_config(&self, next: AppConfig) -> Result<(), AppError> {
         save_config(&next)?;
-        if let Ok(guard) = self.hotkeys.lock() {
-            if let Some(ctrl) = guard.as_ref() {
-                ctrl.update_native_roles(&next.hotkeys);
-            }
+        if let Some(ctrl) = recover_mutex(&self.hotkeys, "hotkeys").as_ref() {
+            ctrl.update_native_roles(&next.hotkeys);
         }
-        if let Ok(mut guard) = self.config.write() {
-            *guard = next;
-        }
+        *recover_write(&self.config, "config") = next;
         let _ = self.events_tx.try_send(CoreEvent::ConfigUpdated);
         Ok(())
     }
 
     pub fn hotkey_error(&self) -> Option<String> {
-        self.hotkey_error.lock().ok().and_then(|g| g.clone())
+        recover_mutex(&self.hotkey_error, "hotkey_error").clone()
     }
 
     pub fn toggle_recording(self: &Arc<Self>, mode: VoiceMode) {

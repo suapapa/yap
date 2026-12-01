@@ -1,4 +1,4 @@
-use crate::error::AppError;
+use crate::error::{recover_mutex, AppError};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -34,24 +34,21 @@ impl CredentialStore {
     }
 
     fn get_secret(&self, account: &str) -> Option<String> {
-        if let Ok(guard) = self.cache.lock() {
+        {
+            let guard = recover_mutex(&self.cache, "credential_cache");
             if let Some(val) = guard.get(account) {
                 return (!val.trim().is_empty()).then(|| val.clone());
             }
         }
         let val = read_keyring(account).unwrap_or_default();
-        if let Ok(mut guard) = self.cache.lock() {
-            guard.insert(account.to_string(), val.clone());
-        }
+        recover_mutex(&self.cache, "credential_cache").insert(account.to_string(), val.clone());
         (!val.trim().is_empty()).then_some(val)
     }
 
     fn set_secret(&self, account: &str, value: &str) -> Result<(), AppError> {
         let trimmed = value.trim().to_string();
         write_keyring(account, &trimmed)?;
-        if let Ok(mut guard) = self.cache.lock() {
-            guard.insert(account.to_string(), trimmed);
-        }
+        recover_mutex(&self.cache, "credential_cache").insert(account.to_string(), trimmed);
         Ok(())
     }
 }

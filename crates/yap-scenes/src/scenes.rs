@@ -116,9 +116,7 @@ pub fn sanitize_scene_string(value: &str, max_chars: usize) -> String {
 }
 
 pub fn serialize_custom_scenes(scenes: &[CustomScene], exported_at: Option<&str>) -> String {
-    let timestamp = exported_at
-        .map(str::to_string)
-        .unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
+    let timestamp = exported_at.map_or_else(|| chrono::Utc::now().to_rfc3339(), str::to_string);
     let mapped: Vec<Value> = scenes
         .iter()
         .map(|s| {

@@ -222,6 +222,7 @@ fn frontmost_macos_app() -> (String, String) {
     use objc2::msg_send;
     use objc2::runtime::{AnyClass, AnyObject};
 
+    // SAFETY: ObjC messaging is confined to this autorelease pool; null checks guard each id.
     objc2::rc::autoreleasepool(|_| unsafe {
         let Some(ws_cls) = AnyClass::get(c"NSWorkspace") else {
             return (String::new(), String::new());
@@ -313,6 +314,7 @@ fn app_from_bundle_path(path: &std::path::Path) -> Option<InstalledApp> {
     use std::ffi::CString;
 
     let path_str = path.to_str()?;
+    // SAFETY: ObjC messaging is confined to this autorelease pool; `?` exits on missing classes.
     objc2::rc::autoreleasepool(|_| unsafe {
         let bundle_cls = AnyClass::get(c"NSBundle")?;
         let ns_cls = AnyClass::get(c"NSString")?;
@@ -347,8 +349,7 @@ fn app_from_bundle_path(path: &std::path::Path) -> Option<InstalledApp> {
         if display_name.is_empty() {
             display_name = path
                 .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| bundle_id.clone());
+                .map_or_else(|| bundle_id.clone(), |s| s.to_string_lossy().into_owned());
         }
 
         Some(InstalledApp {
@@ -363,6 +364,7 @@ fn running_regular_apps() -> Vec<InstalledApp> {
     use objc2::msg_send;
     use objc2::runtime::{AnyClass, AnyObject};
 
+    // SAFETY: ObjC messaging is confined to this autorelease pool; null checks guard each id.
     objc2::rc::autoreleasepool(|_| unsafe {
         let Some(ws_cls) = AnyClass::get(c"NSWorkspace") else {
             return Vec::new();
@@ -412,11 +414,15 @@ fn running_regular_apps() -> Vec<InstalledApp> {
     })
 }
 
+/// # Safety
+///
+/// `ns` must be a valid `NSString*` or null, and the caller must be inside an autorelease pool.
 #[cfg(target_os = "macos")]
 unsafe fn nsstring_to_string(ns: *mut objc2::runtime::AnyObject) -> String {
     if ns.is_null() {
         return String::new();
     }
+    // SAFETY: `ns` is a non-null NSString; UTF8String is valid for the pool lifetime.
     let ptr: *const std::os::raw::c_char = objc2::msg_send![ns, UTF8String];
     if ptr.is_null() {
         return String::new();

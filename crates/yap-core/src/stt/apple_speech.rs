@@ -180,16 +180,26 @@ mod macos {
     use std::sync::mpsc;
     use std::time::Duration;
 
+    /// # Safety
+    ///
+    /// Caller must invoke inside an autorelease pool. Returns null if Foundation is unavailable.
     unsafe fn nsstring(s: &str) -> *mut AnyObject {
-        let cls = AnyClass::get(c"NSString").expect("NSString exists");
+        let Some(cls) = AnyClass::get(c"NSString") else {
+            return std::ptr::null_mut();
+        };
         let c = CString::new(s).unwrap_or_default();
+        // SAFETY: `cls` is a valid Objective-C class; `c` outlives the message send.
         msg_send![cls, stringWithUTF8String: c.as_ptr()]
     }
 
+    /// # Safety
+    ///
+    /// `obj` must be a valid `NSString*` or null. Must run inside an autorelease pool.
     unsafe fn from_nsstring(obj: *mut AnyObject) -> Option<String> {
         if obj.is_null() {
             return None;
         }
+        // SAFETY: `obj` is a non-null NSString; UTF8String is valid for the pool lifetime.
         let ptr: *const std::os::raw::c_char = msg_send![obj, UTF8String];
         if ptr.is_null() {
             return None;
@@ -198,6 +208,7 @@ mod macos {
     }
 
     pub fn request_authorization() {
+        // SAFETY: All ObjC messaging stays within the autorelease pool closure.
         objc2::rc::autoreleasepool(|_| unsafe {
             let Some(cls) = AnyClass::get(c"SFSpeechRecognizer") else {
                 return;
@@ -212,6 +223,7 @@ mod macos {
     }
 
     pub fn check_availability(language: Option<&str>) -> AppleSpeechAvailability {
+        // SAFETY: All ObjC messaging stays within the autorelease pool closure.
         objc2::rc::autoreleasepool(|_| unsafe {
             let Some(cls) = AnyClass::get(c"SFSpeechRecognizer") else {
                 return AppleSpeechAvailability {
@@ -235,7 +247,16 @@ mod macos {
 
             let recognizer: *mut AnyObject =
                 if let Some(locale_id) = apple_locale_for_language(language) {
-                    let locale_cls = AnyClass::get(c"NSLocale").expect("NSLocale exists");
+                    let Some(locale_cls) = AnyClass::get(c"NSLocale") else {
+                        return AppleSpeechAvailability {
+                            platform_supported: false,
+                            authorization_status: AppleSpeechAuthorizationStatus::Unsupported,
+                            locale: None,
+                            recognizer_available: Some(false),
+                            ready: false,
+                            issue_message: Some("NSLocale unavailable".into()),
+                        };
+                    };
                     let ns_id = nsstring(&locale_id);
                     let locale: *mut AnyObject =
                         msg_send![locale_cls, localeWithLocaleIdentifier: ns_id];
@@ -296,14 +317,20 @@ mod macos {
     }
 
     fn transcribe_file(path: &std::path::Path, language: Option<&str>) -> Result<String, AppError> {
+        // SAFETY: All ObjC messaging stays within the autorelease pool closure.
         objc2::rc::autoreleasepool(|_| unsafe {
             let Some(cls) = AnyClass::get(c"SFSpeechRecognizer") else {
                 return Err(AppError::Stt("SFSpeechRecognizer unavailable".into()));
             };
             let recognizer: *mut AnyObject =
                 if let Some(locale_id) = apple_locale_for_language(language) {
-                    let locale_cls = AnyClass::get(c"NSLocale").expect("NSLocale exists");
+                    let Some(locale_cls) = AnyClass::get(c"NSLocale") else {
+                        return Err(AppError::Stt("NSLocale unavailable".into()));
+                    };
                     let ns_id = nsstring(&locale_id);
+                    if ns_id.is_null() {
+                        return Err(AppError::Stt("Failed to create locale NSString".into()));
+                    }
                     let locale: *mut AnyObject =
                         msg_send![locale_cls, localeWithLocaleIdentifier: ns_id];
                     let alloc: *mut AnyObject = msg_send![cls, alloc];
@@ -318,8 +345,13 @@ mod macos {
                 ));
             }
 
-            let url_cls = AnyClass::get(c"NSURL").expect("NSURL exists");
+            let Some(url_cls) = AnyClass::get(c"NSURL") else {
+                return Err(AppError::Stt("NSURL unavailable".into()));
+            };
             let path_ns = nsstring(&path.to_string_lossy());
+            if path_ns.is_null() {
+                return Err(AppError::Stt("Failed to create path NSString".into()));
+            }
             let file_url: *mut AnyObject = msg_send![url_cls, fileURLWithPath: path_ns];
 
             let req_cls = AnyClass::get(c"SFSpeechURLRecognitionRequest")

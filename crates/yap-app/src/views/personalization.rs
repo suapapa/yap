@@ -688,19 +688,22 @@ pub fn render_personalization(
                                         let family = family_sel
                                             .read(cx)
                                             .selected_value()
-                                            .map(|id| ContextFamily::from_db(id.as_str()))
-                                            .unwrap_or(ContextFamily::WorkChat);
+                                            .map_or(ContextFamily::WorkChat, |id| {
+                                                ContextFamily::from_db(id.as_str())
+                                            });
                                         let display_name = apps
                                             .iter()
                                             .find(|app| app.bundle_id == bundle_id)
-                                            .map(|app| {
-                                                if app.display_name.is_empty() {
-                                                    app.bundle_id.clone()
-                                                } else {
-                                                    app.display_name.clone()
-                                                }
-                                            })
-                                            .unwrap_or_else(|| bundle_id.clone());
+                                            .map_or_else(
+                                                || bundle_id.clone(),
+                                                |app| {
+                                                    if app.display_name.is_empty() {
+                                                        app.bundle_id.clone()
+                                                    } else {
+                                                        app.display_name.clone()
+                                                    }
+                                                },
+                                            );
                                         ent.update(cx, |st, cx| {
                                             let _ = st.engine.db.upsert_app_mapping(&AppMapping {
                                                 app_identifier: bundle_id,

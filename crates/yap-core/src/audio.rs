@@ -1,4 +1,4 @@
-use crate::error::AppError;
+use crate::error::{recover_mutex, AppError};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -116,55 +116,43 @@ impl AudioCaptureHandle {
                 } else {
                     (rms_acc / pcm16.len() as f64).sqrt() as f32
                 };
-                if let Ok(mut buf) = samples_clone.lock() {
-                    buf.extend_from_slice(&pcm16);
-                }
+                recover_mutex(&samples_clone, "audio_samples").extend_from_slice(&pcm16);
                 on_chunk(&pcm16, rms);
             };
 
             let stream_res = match sample_format {
-                cpal::SampleFormat::F32 => {
-                    let proc_fn = process_f32.clone();
-                    device.build_input_stream(
-                        config,
-                        move |data: &[f32], _| {
-                            let mono = downmix_to_mono_f32(data, channels);
-                            proc_fn(mono);
-                        },
-                        err_fn,
-                        None,
-                    )
-                }
-                cpal::SampleFormat::I16 => {
-                    let proc_fn = process_f32.clone();
-                    device.build_input_stream(
-                        config,
-                        move |data: &[i16], _| {
-                            let f32s: Vec<f32> =
-                                data.iter().map(|&s| f32::from(s) / 32768.0).collect();
-                            let mono = downmix_to_mono_f32(&f32s, channels);
-                            proc_fn(mono);
-                        },
-                        err_fn,
-                        None,
-                    )
-                }
-                cpal::SampleFormat::U16 => {
-                    let proc_fn = process_f32;
-                    device.build_input_stream(
-                        config,
-                        move |data: &[u16], _| {
-                            let f32s: Vec<f32> = data
-                                .iter()
-                                .map(|&s| (f32::from(s) - 32768.0) / 32768.0)
-                                .collect();
-                            let mono = downmix_to_mono_f32(&f32s, channels);
-                            proc_fn(mono);
-                        },
-                        err_fn,
-                        None,
-                    )
-                }
+                cpal::SampleFormat::F32 => device.build_input_stream(
+                    config,
+                    move |data: &[f32], _| {
+                        let mono = downmix_to_mono_f32(data, channels);
+                        process_f32(mono);
+                    },
+                    err_fn,
+                    None,
+                ),
+                cpal::SampleFormat::I16 => device.build_input_stream(
+                    config,
+                    move |data: &[i16], _| {
+                        let f32s: Vec<f32> = data.iter().map(|&s| f32::from(s) / 32768.0).collect();
+                        let mono = downmix_to_mono_f32(&f32s, channels);
+                        process_f32(mono);
+                    },
+                    err_fn,
+                    None,
+                ),
+                cpal::SampleFormat::U16 => device.build_input_stream(
+                    config,
+                    move |data: &[u16], _| {
+                        let f32s: Vec<f32> = data
+                            .iter()
+                            .map(|&s| (f32::from(s) - 32768.0) / 32768.0)
+                            .collect();
+                        let mono = downmix_to_mono_f32(&f32s, channels);
+                        process_f32(mono);
+                    },
+                    err_fn,
+                    None,
+                ),
                 other => {
                     let _ = ready_tx.send(Err(AppError::Audio(format!(
                         "Unsupported audio sample format: {other:?}"
@@ -213,7 +201,7 @@ impl AudioCaptureHandle {
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
-        self.samples.lock().map(|g| g.clone()).unwrap_or_default()
+        recover_mutex(&self.samples, "audio_samples").clone()
     }
 }
 
@@ -244,6 +232,7 @@ fn linear_resample(input: &[f32], in_rate: u32, out_rate: u32) -> Vec<f32> {
     out
 }
 
+/// Encodes mono PCM16 samples as a RIFF/WAVE byte buffer.
 pub fn encode_wav_pcm16(samples: &[i16], sample_rate: u32) -> Vec<u8> {
     let data_bytes = (samples.len() * 2) as u32;
     let mut wav = Vec::with_capacity(44 + data_bytes as usize);
@@ -266,10 +255,29 @@ pub fn encode_wav_pcm16(samples: &[i16], sample_rate: u32) -> Vec<u8> {
     wav
 }
 
+/// Converts PCM16 samples to little-endian raw bytes (no WAV header).
 pub fn pcm16_to_le_bytes(samples: &[i16]) -> Vec<u8> {
     let mut out = Vec::with_capacity(samples.len() * 2);
     for &s in samples {
         out.extend_from_slice(&s.to_le_bytes());
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encode_wav_pcm16_writes_riff_header_and_payload() {
+        let wav = encode_wav_pcm16(&[0, 1, -1], TARGET_SAMPLE_RATE);
+        assert_eq!(&wav[..4], b"RIFF");
+        assert_eq!(&wav[8..12], b"WAVE");
+        assert_eq!(wav.len(), 44 + 6);
+    }
+
+    #[test]
+    fn pcm16_to_le_bytes_is_little_endian() {
+        assert_eq!(pcm16_to_le_bytes(&[0x1234]), vec![0x34, 0x12]);
+    }
 }

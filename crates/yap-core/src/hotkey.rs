@@ -1,4 +1,5 @@
 use crate::config::HotkeyConfig;
+use crate::error::recover_mutex;
 pub use global_hotkey;
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
 use std::sync::{Arc, Mutex};
@@ -65,9 +66,7 @@ impl NativeHotkeyController {
                 assign_native_role(role, binding, &mut native);
             }
         }
-        if let Ok(mut guard) = self.native_roles.lock() {
-            *guard = native;
-        }
+        *recover_mutex(&self.native_roles, "native_roles") = native;
     }
 }
 
@@ -223,19 +222,24 @@ mod macos_native {
         if user_info.is_null() || event.is_null() {
             return event;
         }
+        // SAFETY: `user_info` is the `Box<TapContext>` pointer passed to
+        // `CGEventTapCreate` and lives until the run-loop thread exits. Null was
+        // checked above; exclusive access is guaranteed by the serial CFRunLoop.
         let ctx = unsafe { &mut *(user_info as *mut TapContext) };
         if event_type == KCG_EVENT_TAP_DISABLED_BY_TIMEOUT
             || event_type == KCG_EVENT_TAP_DISABLED_BY_USER_INPUT
         {
             if !ctx.tap.is_null() {
+                // SAFETY: `ctx.tap` is a live CGEventTap created in `start_fn_tap`.
                 unsafe { CGEventTapEnable(ctx.tap, true) };
             }
             return event;
         }
+        // SAFETY: `event` is a non-null CGEvent owned by the tap callback for this call.
         let flags = unsafe { CGEventGetFlags(event) };
         let fn_now = (flags & KCG_EVENT_FLAG_MASK_SECONDARY_FN) != 0;
         let shift_now = (flags & KCG_EVENT_FLAG_MASK_SHIFT) != 0;
-        let roles = ctx.roles.lock().map(|g| g.clone()).unwrap_or_default();
+        let roles = crate::error::recover_mutex(&ctx.roles, "native_roles").clone();
 
         match event_type {
             KCG_EVENT_FLAGS_CHANGED => {
@@ -273,6 +277,7 @@ mod macos_native {
                 }
             }
             KCG_EVENT_KEY_DOWN if ctx.fn_down => {
+                // SAFETY: `event` is valid for the duration of this callback; field 9 is keycode.
                 let keycode = unsafe { CGEventGetIntegerValueField(event, 9) };
                 if keycode == KEYCODE_SPACE {
                     if let Some(role) = roles.fn_space {
@@ -291,6 +296,7 @@ mod macos_native {
                 }
             }
             KCG_EVENT_KEY_UP if ctx.fn_down => {
+                // SAFETY: `event` is valid for the duration of this callback; field 9 is keycode.
                 let keycode = unsafe { CGEventGetIntegerValueField(event, 9) };
                 if keycode == KEYCODE_SPACE && ctx.active_role == roles.fn_space {
                     if let Some(role) = ctx.active_role.take() {
@@ -324,9 +330,13 @@ mod macos_native {
                 active_role: None,
             });
             let ctx_ptr = Box::into_raw(ctx);
+            // SAFETY: `tap_callback` + `ctx_ptr` stay valid for the lifetime of the
+            // CFRunLoop on this thread. Ownership of `ctx_ptr` is only reclaimed if
+            // tap creation fails (below) or when the process exits with the thread.
             let tap =
                 unsafe { CGEventTapCreate(1, 0, 1, mask, tap_callback, ctx_ptr as *mut c_void) };
             if tap.is_null() {
+                // SAFETY: tap creation failed, so the callback never ran; reclaim the box.
                 unsafe {
                     drop(Box::from_raw(ctx_ptr));
                 }
@@ -336,6 +346,8 @@ mod macos_native {
                 ));
                 return;
             }
+            // SAFETY: `ctx_ptr` and `tap` are non-null and exclusively owned by this thread.
+            // Run-loop APIs are called on the thread that created the tap.
             unsafe {
                 (*ctx_ptr).tap = tap;
                 let source = CFMachPortCreateRunLoopSource(std::ptr::null(), tap, 0);

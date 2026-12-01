@@ -59,8 +59,7 @@ fn is_dirty() -> bool {
     Command::new("git")
         .args(["status", "--porcelain"])
         .output()
-        .map(|out| out.status.success() && !out.stdout.is_empty())
-        .unwrap_or(false)
+        .is_ok_and(|out| out.status.success() && !out.stdout.is_empty())
 }
 
 fn git_dir() -> Option<PathBuf> {

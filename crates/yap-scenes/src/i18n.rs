@@ -60,8 +60,7 @@ impl I18n {
         };
         lookup_dotted(primary, key)
             .or_else(|| lookup_dotted(&self.en, key))
-            .map(str::to_string)
-            .unwrap_or_else(|| key.to_string())
+            .map_or_else(|| key.to_string(), str::to_string)
     }
 
     pub fn t_args(&self, key: &str, args: &[(&str, &str)]) -> String {

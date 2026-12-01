@@ -76,7 +76,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         conn.execute_batch(
             "PRAGMA foreign_keys = ON;
             CREATE TABLE IF NOT EXISTS history (
@@ -137,7 +137,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         let now = chrono::Utc::now().to_rfc3339();
         let mode_str = match mode {
             VoiceMode::Dictation => "dictation",
@@ -184,7 +184,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         let mut sql = String::from(
             "SELECT h.id, h.created_at, h.context_label, h.context_family, h.provider_kind,
                     h.raw_text, h.polished_text, h.language, h.duration_ms, h.mode,
@@ -248,7 +248,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         let data = conn
             .query_row(
                 "SELECT wav_bytes FROM history_audio WHERE history_id = ?1",
@@ -268,7 +268,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         conn.execute(
             "UPDATE history SET raw_text = ?1, polished_text = ?2 WHERE id = ?3",
             params![raw_text, polished_text, history_id],
@@ -280,7 +280,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         let text = conn
             .query_row(
                 "SELECT polished_text FROM history
@@ -297,7 +297,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         conn.execute("DELETE FROM history WHERE id = ?1", params![id])?;
         Ok(())
     }
@@ -306,7 +306,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         conn.execute("DELETE FROM history", [])?;
         Ok(())
     }
@@ -315,7 +315,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         if retention_days > 0 {
             let cutoff = (chrono::Utc::now() - chrono::Duration::days(i64::from(retention_days)))
                 .to_rfc3339();
@@ -334,7 +334,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         let mut stmt = conn.prepare("SELECT word FROM dictionary ORDER BY id DESC")?;
         let words = stmt
             .query_map([], |row| row.get(0))?
@@ -350,7 +350,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         let changed = conn.execute(
             "INSERT OR IGNORE INTO dictionary (word) VALUES (?1)",
             params![trimmed],
@@ -362,7 +362,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         conn.execute("DELETE FROM dictionary WHERE word = ?1", params![word])?;
         Ok(())
     }
@@ -371,7 +371,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         let mut stmt = conn.prepare(
             "SELECT id, pattern, replacement, enabled FROM correction_rules ORDER BY id DESC",
         )?;
@@ -399,7 +399,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         conn.execute(
             "INSERT INTO correction_rules (pattern, replacement, enabled) VALUES (?1, ?2, 1)",
             params![pat, rep],
@@ -411,7 +411,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         conn.execute(
             "UPDATE correction_rules SET enabled = ?1 WHERE id = ?2",
             params![i64::from(enabled), id],
@@ -423,7 +423,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         conn.execute("DELETE FROM correction_rules WHERE id = ?1", params![id])?;
         Ok(())
     }
@@ -432,7 +432,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         let mut stmt = conn.prepare(
             "SELECT app_identifier, display_name, family, custom_scene_id
              FROM app_mappings ORDER BY display_name ASC",
@@ -458,7 +458,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         conn.execute(
             "INSERT INTO app_mappings (app_identifier, display_name, family, custom_scene_id)
              VALUES (?1, ?2, ?3, ?4)
@@ -480,7 +480,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         conn.execute(
             "DELETE FROM app_mappings WHERE app_identifier = ?1",
             params![app_identifier],
@@ -492,7 +492,7 @@ impl Database {
         let conn = self
             .conn
             .lock()
-            .map_err(|_| AppError::Storage("Database lock poisoned".into()))?;
+            .map_err(|_| AppError::lock_poisoned("database"))?;
         let mut stmt = conn.prepare(
             "SELECT created_at, polished_text, duration_ms FROM history ORDER BY id ASC",
         )?;
