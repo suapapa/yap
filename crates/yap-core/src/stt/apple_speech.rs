@@ -181,7 +181,7 @@ mod macos {
     use std::time::Duration;
 
     unsafe fn nsstring(s: &str) -> *mut AnyObject {
-        let cls = AnyClass::get("NSString").expect("NSString exists");
+        let cls = AnyClass::get(c"NSString").expect("NSString exists");
         let c = CString::new(s).unwrap_or_default();
         msg_send![cls, stringWithUTF8String: c.as_ptr()]
     }
@@ -199,7 +199,7 @@ mod macos {
 
     pub fn request_authorization() {
         objc2::rc::autoreleasepool(|_| unsafe {
-            let Some(cls) = AnyClass::get("SFSpeechRecognizer") else {
+            let Some(cls) = AnyClass::get(c"SFSpeechRecognizer") else {
                 return;
             };
             let (tx, rx) = mpsc::channel::<isize>();
@@ -213,7 +213,7 @@ mod macos {
 
     pub fn check_availability(language: Option<&str>) -> AppleSpeechAvailability {
         objc2::rc::autoreleasepool(|_| unsafe {
-            let Some(cls) = AnyClass::get("SFSpeechRecognizer") else {
+            let Some(cls) = AnyClass::get(c"SFSpeechRecognizer") else {
                 return AppleSpeechAvailability {
                     platform_supported: false,
                     authorization_status: AppleSpeechAuthorizationStatus::Unsupported,
@@ -235,7 +235,7 @@ mod macos {
 
             let recognizer: *mut AnyObject =
                 if let Some(locale_id) = apple_locale_for_language(language) {
-                    let locale_cls = AnyClass::get("NSLocale").expect("NSLocale exists");
+                    let locale_cls = AnyClass::get(c"NSLocale").expect("NSLocale exists");
                     let ns_id = nsstring(&locale_id);
                     let locale: *mut AnyObject =
                         msg_send![locale_cls, localeWithLocaleIdentifier: ns_id];
@@ -297,12 +297,12 @@ mod macos {
 
     fn transcribe_file(path: &std::path::Path, language: Option<&str>) -> Result<String, AppError> {
         objc2::rc::autoreleasepool(|_| unsafe {
-            let Some(cls) = AnyClass::get("SFSpeechRecognizer") else {
+            let Some(cls) = AnyClass::get(c"SFSpeechRecognizer") else {
                 return Err(AppError::Stt("SFSpeechRecognizer unavailable".into()));
             };
             let recognizer: *mut AnyObject =
                 if let Some(locale_id) = apple_locale_for_language(language) {
-                    let locale_cls = AnyClass::get("NSLocale").expect("NSLocale exists");
+                    let locale_cls = AnyClass::get(c"NSLocale").expect("NSLocale exists");
                     let ns_id = nsstring(&locale_id);
                     let locale: *mut AnyObject =
                         msg_send![locale_cls, localeWithLocaleIdentifier: ns_id];
@@ -318,11 +318,11 @@ mod macos {
                 ));
             }
 
-            let url_cls = AnyClass::get("NSURL").expect("NSURL exists");
+            let url_cls = AnyClass::get(c"NSURL").expect("NSURL exists");
             let path_ns = nsstring(&path.to_string_lossy());
             let file_url: *mut AnyObject = msg_send![url_cls, fileURLWithPath: path_ns];
 
-            let req_cls = AnyClass::get("SFSpeechURLRecognitionRequest")
+            let req_cls = AnyClass::get(c"SFSpeechURLRecognitionRequest")
                 .ok_or_else(|| AppError::Stt("SFSpeechURLRecognitionRequest unavailable".into()))?;
             let req_alloc: *mut AnyObject = msg_send![req_cls, alloc];
             let request: *mut AnyObject = msg_send![req_alloc, initWithURL: file_url];

@@ -27,7 +27,7 @@ pub fn init_tray(tx: Sender<TrayAction>) -> anyhow::Result<TrayHandle> {
     menu.append(&PredefinedMenuItem::separator())?;
     menu.append(&quit_item)?;
 
-    MenuEvent::set_event_handler(Some(move |ev: MenuEvent| {
+    MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |ev: MenuEvent| {
         let action = match ev.id().0.as_str() {
             "show" => Some(TrayAction::ShowMainWindow),
             "dictate" => Some(TrayAction::ToggleDictation),
@@ -38,13 +38,12 @@ pub fn init_tray(tx: Sender<TrayAction>) -> anyhow::Result<TrayHandle> {
         if let Some(act) = action {
             let _ = tx.send_blocking(act);
         }
-    }));
+    })));
 
     let icon = build_template_mic_icon()?;
     let tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
-        .with_icon(icon)
-        .with_icon_as_template(true)
+        .with_icon_templated(icon)
         .with_tooltip("Yap — Local Voice Input")
         .build()?;
 

@@ -13,14 +13,17 @@ pub struct AudioInputDevice {
 
 pub fn list_input_devices() -> Result<Vec<AudioInputDevice>, AppError> {
     let host = cpal::default_host();
-    let default_name = host.default_input_device().and_then(|d| d.name().ok());
+    let default_name = host
+        .default_input_device()
+        .and_then(|d| d.description().ok().map(|desc| desc.name().to_string()));
     let devices = host
         .input_devices()
         .map_err(|e| AppError::Audio(format!("Failed to enumerate audio devices: {e}")))?;
 
     let mut out = Vec::new();
     for dev in devices {
-        if let Ok(name) = dev.name() {
+        if let Ok(desc) = dev.description() {
+            let name = desc.name().to_string();
             let is_default = default_name.as_deref() == Some(name.as_str());
             out.push(AudioInputDevice { name, is_default });
         }
@@ -52,16 +55,23 @@ impl AudioCaptureHandle {
 
         let thread = std::thread::spawn(move || {
             let host = cpal::default_host();
-            let device = if let Some(target) =
-                device_name.as_deref().filter(|s| !s.trim().is_empty())
-            {
-                host.input_devices()
-                    .ok()
-                    .and_then(|mut devs| devs.find(|d| d.name().ok().as_deref() == Some(target)))
-                    .or_else(|| host.default_input_device())
-            } else {
-                host.default_input_device()
-            };
+            let device =
+                if let Some(target) = device_name.as_deref().filter(|s| !s.trim().is_empty()) {
+                    host.input_devices()
+                        .ok()
+                        .and_then(|mut devs| {
+                            devs.find(|d| {
+                                d.description()
+                                    .ok()
+                                    .map(|desc| desc.name().to_string())
+                                    .as_deref()
+                                    == Some(target)
+                            })
+                        })
+                        .or_else(|| host.default_input_device())
+                } else {
+                    host.default_input_device()
+                };
             let Some(device) = device else {
                 let _ = ready_tx.send(Err(AppError::Audio(
                     "No microphone input device found".into(),
@@ -79,7 +89,7 @@ impl AudioCaptureHandle {
                 }
             };
             let channels = supported.channels() as usize;
-            let in_rate = supported.sample_rate().0;
+            let in_rate = supported.sample_rate();
             let sample_format = supported.sample_format();
             let config: cpal::StreamConfig = supported.into();
 
@@ -116,7 +126,7 @@ impl AudioCaptureHandle {
                 cpal::SampleFormat::F32 => {
                     let proc_fn = process_f32.clone();
                     device.build_input_stream(
-                        &config,
+                        config,
                         move |data: &[f32], _| {
                             let mono = downmix_to_mono_f32(data, channels);
                             proc_fn(mono);
@@ -128,7 +138,7 @@ impl AudioCaptureHandle {
                 cpal::SampleFormat::I16 => {
                     let proc_fn = process_f32.clone();
                     device.build_input_stream(
-                        &config,
+                        config,
                         move |data: &[i16], _| {
                             let f32s: Vec<f32> =
                                 data.iter().map(|&s| f32::from(s) / 32768.0).collect();
@@ -142,7 +152,7 @@ impl AudioCaptureHandle {
                 cpal::SampleFormat::U16 => {
                     let proc_fn = process_f32;
                     device.build_input_stream(
-                        &config,
+                        config,
                         move |data: &[u16], _| {
                             let f32s: Vec<f32> = data
                                 .iter()

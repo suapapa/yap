@@ -223,7 +223,7 @@ fn frontmost_macos_app() -> (String, String) {
     use objc2::runtime::{AnyClass, AnyObject};
 
     objc2::rc::autoreleasepool(|_| unsafe {
-        let Some(ws_cls) = AnyClass::get("NSWorkspace") else {
+        let Some(ws_cls) = AnyClass::get(c"NSWorkspace") else {
             return (String::new(), String::new());
         };
         let ws: *mut AnyObject = msg_send![ws_cls, sharedWorkspace];
@@ -314,8 +314,8 @@ fn app_from_bundle_path(path: &std::path::Path) -> Option<InstalledApp> {
 
     let path_str = path.to_str()?;
     objc2::rc::autoreleasepool(|_| unsafe {
-        let bundle_cls = AnyClass::get("NSBundle")?;
-        let ns_cls = AnyClass::get("NSString")?;
+        let bundle_cls = AnyClass::get(c"NSBundle")?;
+        let ns_cls = AnyClass::get(c"NSString")?;
         let c_path = CString::new(path_str).ok()?;
         let path_ns: *mut AnyObject = msg_send![ns_cls, stringWithUTF8String: c_path.as_ptr()];
         let bundle: *mut AnyObject = msg_send![bundle_cls, bundleWithPath: path_ns];
@@ -364,7 +364,7 @@ fn running_regular_apps() -> Vec<InstalledApp> {
     use objc2::runtime::{AnyClass, AnyObject};
 
     objc2::rc::autoreleasepool(|_| unsafe {
-        let Some(ws_cls) = AnyClass::get("NSWorkspace") else {
+        let Some(ws_cls) = AnyClass::get(c"NSWorkspace") else {
             return Vec::new();
         };
         let ws: *mut AnyObject = msg_send![ws_cls, sharedWorkspace];

@@ -106,7 +106,7 @@ pub fn parse_global_hotkey(binding: &ShortcutBinding) -> Option<HotKey> {
     let mut mods = Modifiers::empty();
     for m in &binding.modifiers {
         match m.to_ascii_lowercase().as_str() {
-            "command" | "cmd" | "super" | "leftcmd" => mods |= Modifiers::SUPER,
+            "command" | "cmd" | "super" | "leftcmd" => mods |= Modifiers::META,
             "control" | "ctrl" | "leftctrl" => mods |= Modifiers::CONTROL,
             "option" | "alt" | "leftoption" | "leftalt" => mods |= Modifiers::ALT,
             "shift" | "leftshift" | "rightshift" => mods |= Modifiers::SHIFT,
