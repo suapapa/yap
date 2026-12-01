@@ -58,7 +58,7 @@ cask "yap" do
   desc "Local-first voice-to-text desktop app for macOS"
   homepage "https://github.com/suapapa/yap"
 
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "Yap.app"
 
@@ -84,7 +84,7 @@ cask "yap" do
   desc "Local-first voice-to-text desktop app for macOS"
   homepage "https://github.com/suapapa/yap"
 
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
   depends_on arch: :arm64
 
   app "Yap.app"
