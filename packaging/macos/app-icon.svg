@@ -1,20 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <!--
-    Boom-mic mark locked to tray template proportions (22×22 cells):
-      mount 8×1 · arm 2×3 · cradle span 10 / legs 5 · capsule 6×10
-    Fill-only geometry keeps app UI and icns rasterization in sync.
+    YAP typographic microphone mark:
+      Y · A · P sculpted directly into the studio condenser capsule,
+      cradled in a concentric U-mount and stand.
+    Pure fill-only geometry (zero fonts, zero clipPath) keeps GPUI and ICNS in sync.
   -->
   <rect x="0" y="0" width="1024" height="1024" rx="228" ry="228" fill="#EFEFF2"/>
-  <!-- Boom mount (봉): ~1.33× capsule width -->
-  <rect x="362" y="214" width="300" height="52" rx="26" ry="26" fill="#1D1D1F"/>
-  <!-- Boom arm (암): ~⅓ capsule width, ~⅓ capsule height -->
-  <rect x="486" y="244" width="52" height="112" rx="26" ry="26" fill="#1D1D1F"/>
-  <!-- Cradle top bar -->
-  <rect x="362" y="332" width="300" height="52" rx="26" ry="26" fill="#1D1D1F"/>
-  <!-- Cradle left leg -->
-  <rect x="326" y="358" width="52" height="200" rx="26" ry="26" fill="#1D1D1F"/>
-  <!-- Cradle right leg -->
-  <rect x="646" y="358" width="52" height="200" rx="26" ry="26" fill="#1D1D1F"/>
-  <!-- Microphone capsule -->
-  <rect x="402" y="456" width="220" height="360" rx="110" ry="110" fill="#1D1D1F"/>
+  <!-- Y: left capsule contour -->
+  <path d="M 328.0 294.6 A 190.0 190.0 0 0 1 365.0 221.6 L 398.0 326.0 L 405.0 185.0 A 190.0 190.0 0 0 1 440.0 166.2 L 422.0 392.0 L 422.0 573.3 A 190.0 190.0 0 0 1 384.0 546.4 L 384.0 392.0 Z" fill="#1D1D1F"/>
+  <!-- A: center capsule crown -->
+  <path d="M 488.0 153.5 A 190.0 190.0 0 0 1 536.0 153.5 L 574.0 585.6 A 190.0 190.0 0 0 1 536.0 594.5 L 522.6 442.0 L 501.4 442.0 L 488.0 594.5 A 190.0 190.0 0 0 1 450.0 585.6 Z M 512.0 236.0 L 489.0 402.0 L 535.0 402.0 Z" fill="#1D1D1F" fill-rule="evenodd"/>
+  <!-- P: right capsule contour -->
+  <path d="M 596.0 171.6 A 190.0 190.0 0 0 1 702.0 342.0 L 702.0 364.0 A 66.0 66.0 0 0 1 636.0 430.0 L 634.0 430.0 L 634.0 551.7 A 190.0 190.0 0 0 1 596.0 576.4 Z M 634.0 248.0 A 154.0 154.0 0 0 1 666.0 342.0 L 666.0 366.0 A 28.0 28.0 0 0 1 638.0 394.0 L 634.0 394.0 Z" fill="#1D1D1F" fill-rule="evenodd"/>
+  <!-- Concentric U-cradle -->
+  <path d="M 246.0 362.0 A 22.0 22.0 0 0 1 290.0 362.0 L 290.0 406.0 A 222.0 222.0 0 0 0 734.0 406.0 L 734.0 362.0 A 22.0 22.0 0 0 1 778.0 362.0 L 778.0 406.0 A 266.0 266.0 0 0 1 246.0 406.0 Z" fill="#1D1D1F"/>
+  <!-- Stand stem -->
+  <rect x="490.0" y="662.0" width="44" height="188.0" rx="22" ry="22" fill="#1D1D1F"/>
+  <!-- Stand base -->
+  <rect x="368.0" y="828.0" width="288" height="44" rx="22" ry="22" fill="#1D1D1F"/>
 </svg>

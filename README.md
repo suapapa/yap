@@ -1,3 +1,5 @@
+<img src="packaging/macos/app-icon.svg" alt="YAP" width="96" height="96" />
+
 # YAP — Your Audio Prompt
 
 macOS용 **로컬 우선(local-first) 음성 → 텍스트** 데스크톱 앱입니다.  

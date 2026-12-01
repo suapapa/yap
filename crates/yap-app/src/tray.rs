@@ -50,48 +50,50 @@ pub fn init_tray(tx: Sender<TrayAction>) -> anyhow::Result<TrayHandle> {
     Ok(TrayHandle { _tray: tray })
 }
 
+/// 36×44 (@2x Retina = 18×22pt) monochrome alpha mask rasterized directly from
+/// `packaging/macos/app-icon.svg` (foreground YAP microphone mark, transparent background)
+/// so the menu bar template icon matches the About icon and macOS `.icns` app icon.
+const TRAY_ICON_WIDTH: u32 = 36;
+const TRAY_ICON_HEIGHT: u32 = 44;
+const TRAY_ICON_SCALE: f64 = 2.0;
+const TRAY_ICON_ALPHA: &[u8] = include_bytes!("../../../packaging/macos/tray-icon-template.alpha");
+
 fn build_template_mic_icon() -> anyhow::Result<Icon> {
-    // 22x22 RGBA monochrome template: boom mic hanging from above
-    const W: usize = 22;
-    const H: usize = 22;
-    let mut rgba = vec![0u8; W * H * 4];
+    let expected = (TRAY_ICON_WIDTH * TRAY_ICON_HEIGHT) as usize;
+    anyhow::ensure!(
+        TRAY_ICON_ALPHA.len() == expected,
+        "tray-icon-template.alpha size mismatch: expected {expected} bytes, got {}",
+        TRAY_ICON_ALPHA.len()
+    );
 
-    let mut set_px = |x: usize, y: usize, a: u8| {
-        if x < W && y < H {
-            let idx = (y * W + x) * 4;
-            rgba[idx] = 0;
-            rgba[idx + 1] = 0;
-            rgba[idx + 2] = 0;
-            rgba[idx + 3] = a;
-        }
-    };
-
-    // Boom mount
-    for x in 7..=14 {
-        set_px(x, 2, 255);
-    }
-    // Boom arm
-    for y in 3..=5 {
-        set_px(10, y, 255);
-        set_px(11, y, 255);
-    }
-    // Cradle (inverted U above capsule)
-    for x in 7..=14 {
-        set_px(x, 6, 220);
-    }
-    for y in 7..=11 {
-        set_px(6, y, 220);
-        set_px(15, y, 220);
-    }
-    // Mic capsule hanging below (x: 8..=13, y: 9..=18)
-    for y in 9..=18 {
-        for x in 8..=13 {
-            let corner = (y == 9 || y == 18) && (x == 8 || x == 13);
-            if !corner {
-                set_px(x, y, 255);
-            }
-        }
+    let mut rgba = Vec::with_capacity(expected * 4);
+    for &alpha in TRAY_ICON_ALPHA {
+        rgba.extend_from_slice(&[0, 0, 0, alpha]);
     }
 
-    Ok(Icon::from_rgba(rgba, W as u32, H as u32)?)
+    Ok(Icon::from_rgba_with_scale(
+        rgba,
+        TRAY_ICON_WIDTH,
+        TRAY_ICON_HEIGHT,
+        TRAY_ICON_SCALE,
+    )?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn template_mic_icon_matches_dimensions_and_builds() {
+        assert_eq!(
+            TRAY_ICON_ALPHA.len(),
+            (TRAY_ICON_WIDTH * TRAY_ICON_HEIGHT) as usize
+        );
+        // Transparent corners so macOS menu bar template tinting only covers the YAP mic mark.
+        assert_eq!(TRAY_ICON_ALPHA[0], 0);
+        assert_eq!(TRAY_ICON_ALPHA[TRAY_ICON_ALPHA.len() - 1], 0);
+        // Non-empty opaque mark pixels exist.
+        assert!(TRAY_ICON_ALPHA.contains(&255));
+        assert!(build_template_mic_icon().is_ok());
+    }
 }
