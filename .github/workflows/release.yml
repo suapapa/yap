@@ -88,6 +88,7 @@ jobs:
           path: |
             dist/Yap-*-${{ matrix.arch }}.dmg
             dist/Yap-*-${{ matrix.arch }}.zip
+          # ZIP is optional; `make release` produces notarized DMGs only.
           if-no-files-found: error
 
   publish:
@@ -171,7 +172,15 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
+          shopt -s nullglob
           ASSETS=(dist/Yap-"${VERSION}"-*.dmg dist/Yap-"${VERSION}"-*.zip)
+          if [ "${#ASSETS[@]}" -eq 0 ]; then
+            echo "No release assets found under dist/ for ${VERSION}"
+            ls -la dist || true
+            exit 1
+          fi
+          echo "Uploading assets:"
+          printf '  %s\n' "${ASSETS[@]}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${ASSETS[@]}" --clobber
           else
