@@ -74,7 +74,7 @@ Customizable `Makefile` variables: `SIGN_IDENTITY`, `KEYS_DIR`, `CERT_P12`, `CER
 
 Tag push (`v*`) or manual `release` workflow:
 
-1. Build/sign/notarize on `macos-14` (arm64) and `macos-13` (x86_64)
+1. Build/sign/notarize on `macos-15` (arm64) and `macos-15-intel` (x86_64)
 2. Publish DMG/ZIP assets to the GitHub Release with `gh`
 3. Update [`suapapa/homebrew-tools`](https://github.com/suapapa/homebrew-tools) `Casks/yap.rb` via `scripts/update-homebrew-cask.sh`
 
