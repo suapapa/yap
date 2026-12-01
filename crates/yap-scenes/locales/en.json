@@ -524,6 +524,7 @@
     "macosPermissions": "macOS permissions",
     "accessibilityLabel": "Accessibility (text insertion & selection)",
     "notGranted": "Not granted",
+    "permissionSigningHint": "If System Settings shows these as on but Yap still shows yellow, a code-signing certificate change left stale TCC entries bound to the old signature. Quit Yap fully, then re-allow via the buttons below. If a toggle will not turn off, run: tccutil reset Accessibility io.yap.desktop && tccutil reset ListenEvent io.yap.desktop",
     "microphoneAccess": "Microphone access",
     "appleSpeechLabel": "Apple Speech Recognition",
     "checkSettings": "Check Settings",

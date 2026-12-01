@@ -340,10 +340,10 @@ mod macos_native {
                 unsafe {
                     drop(Box::from_raw(ctx_ptr));
                 }
-                let _ = tx.send(Err(
-                    "macOS Fn hotkey tap requires Input Monitoring / Accessibility permission"
-                        .to_string(),
-                ));
+                let detail = crate::permissions::native_hotkey_permission_issue().unwrap_or(
+                    "macOS Fn hotkey tap could not be created (check Input Monitoring permission)",
+                );
+                let _ = tx.send(Err(detail.to_string()));
                 return;
             }
             // SAFETY: `ctx_ptr` and `tap` are non-null and exclusively owned by this thread.

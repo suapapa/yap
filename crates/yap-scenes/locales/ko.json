@@ -523,6 +523,7 @@
     "macosPermissions": "macOS 권한",
     "accessibilityLabel": "손쉬운 사용 (텍스트 입력 및 선택)",
     "notGranted": "허용되지 않음",
+    "permissionSigningHint": "시스템 설정에서는 켜져 있는데도 여기가 노랗다면, 코드 서명 인증서를 바꾼 뒤 옛 권한이 남아 있는 경우가 많습니다. Yap을 완전히 종료한 다음 아래 버튼으로 다시 허용하세요. 토글이 안 꺼지면 터미널에서 tccutil reset Accessibility io.yap.desktop && tccutil reset ListenEvent io.yap.desktop 을 실행하세요.",
     "microphoneAccess": "마이크 접근",
     "appleSpeechLabel": "Apple 음성 인식",
     "checkSettings": "설정 확인",

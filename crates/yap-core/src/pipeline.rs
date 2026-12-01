@@ -50,6 +50,10 @@ impl Pipeline {
         self.cancel_before_record.store(true, Ordering::SeqCst);
     }
 
+    pub fn clear_stop_while_preparing(&self) {
+        self.cancel_before_record.store(false, Ordering::SeqCst);
+    }
+
     pub fn current_state(&self) -> PipelineState {
         *recover_mutex(&self.state, "pipeline_state")
     }
@@ -80,57 +84,20 @@ impl Pipeline {
             return Err(AppError::Audio("Recording is already in progress".into()));
         }
 
-        self.cancel_before_record.store(false, Ordering::SeqCst);
+        // Do not clear `cancel_before_record` here — Hold mode may set it between the
+        // Pressed spawn and this await if the user already released the key.
         self.set_state(PipelineState::Preparing, mode);
+
+        if self.cancel_before_record.swap(false, Ordering::SeqCst) {
+            self.set_state(PipelineState::Idle, mode);
+            return Ok(());
+        }
 
         let mappings = db.list_app_mappings().unwrap_or_default();
         let context = detect_frontmost_context(&mappings);
-        let selected_text = if config.selected_text_context_enabled {
-            tokio::task::spawn_blocking(capture_selected_text)
-                .await
-                .ok()
-                .flatten()
-        } else {
-            None
-        };
 
-        if self.cancel_before_record.swap(false, Ordering::SeqCst) {
-            self.set_state(PipelineState::Idle, mode);
-            return Ok(());
-        }
-
-        let mut provider = match stt::create_provider(
-            &config.stt_provider,
-            Some(&config.custom_whisper_base_url),
-            Some(&config.custom_whisper_model),
-            self.http_client.clone(),
-        ) {
-            Ok(p) => p,
-            Err(err) => {
-                self.set_state(PipelineState::Idle, mode);
-                self.emit_alert(err.to_string(), true);
-                return Err(err);
-            }
-        };
-
-        let api_key = creds.get_stt_key(&config.stt_provider).unwrap_or_default();
-        let stt_cfg = SttConfig {
-            api_key,
-            language: config.stt_language.clone(),
-            smart_format: true,
-            sample_rate: TARGET_SAMPLE_RATE,
-        };
-        if let Err(err) = provider.connect(&stt_cfg).await {
-            self.set_state(PipelineState::Idle, mode);
-            self.emit_alert(err.to_string(), true);
-            return Err(err);
-        }
-
-        if self.cancel_before_record.swap(false, Ordering::SeqCst) {
-            self.set_state(PipelineState::Idle, mode);
-            return Ok(());
-        }
-
+        // Start the mic before slow STT connect / network work so Hold-to-talk shows
+        // waveform immediately and early-release cancel still captures the abort cleanly.
         let pcm_samples = Arc::new(Mutex::new(Vec::<i16>::new()));
         let pcm_clone = Arc::clone(&pcm_samples);
         let events_tx = self.events.clone();
@@ -159,11 +126,48 @@ impl Pipeline {
             return Ok(());
         }
 
+        let mut provider = match stt::create_provider(
+            &config.stt_provider,
+            Some(&config.custom_whisper_base_url),
+            Some(&config.custom_whisper_model),
+            self.http_client.clone(),
+        ) {
+            Ok(p) => p,
+            Err(err) => {
+                let _ = capture.stop();
+                self.set_state(PipelineState::Idle, mode);
+                self.emit_alert(err.to_string(), true);
+                return Err(err);
+            }
+        };
+
+        let api_key = creds.get_stt_key(&config.stt_provider).unwrap_or_default();
+        let stt_cfg = SttConfig {
+            api_key,
+            language: config.stt_language.clone(),
+            smart_format: true,
+            sample_rate: TARGET_SAMPLE_RATE,
+        };
+        if let Err(err) = provider.connect(&stt_cfg).await {
+            let _ = capture.stop();
+            self.set_state(PipelineState::Idle, mode);
+            self.emit_alert(err.to_string(), true);
+            return Err(err);
+        }
+
+        if self.cancel_before_record.swap(false, Ordering::SeqCst) {
+            let _ = capture.stop();
+            self.set_state(PipelineState::Idle, mode);
+            return Ok(());
+        }
+
         *session_guard = Some(ActiveSession {
             mode,
             started_at: Instant::now(),
             context,
-            selected_text,
+            // Selected text is captured on stop so hotkey modifiers are fully released
+            // (Cmd+C while Fn is held conflicts with the native tap / target app).
+            selected_text: None,
             capture: Some(capture),
             stt_provider: provider,
             pcm_samples,
@@ -207,13 +211,22 @@ impl Pipeline {
             return Ok(());
         }
 
+        let cfg = recover_read(config, "config").clone();
+        // Capture after release so synthetic Cmd+C does not race the hotkey modifiers.
+        if cfg.selected_text_context_enabled {
+            tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+            sess.selected_text = tokio::task::spawn_blocking(capture_selected_text)
+                .await
+                .ok()
+                .flatten();
+        }
+
         let corrected = match self.transcribe_session(&mut sess, &samples, db).await {
             Ok(Some(text)) => text,
             Ok(None) => return Ok(()),
             Err(err) => return Err(err),
         };
 
-        let cfg = recover_read(config, "config").clone();
         let llm_cfg = llm_config_from(&cfg, creds);
         let wav_bytes = cfg
             .save_recording_audio
@@ -504,5 +517,14 @@ mod tests {
         assert!(pipeline.cancel_before_record.swap(false, Ordering::SeqCst));
         assert!(!pipeline.cancel_before_record.load(Ordering::SeqCst));
         assert_eq!(pipeline.current_state(), PipelineState::Idle);
+    }
+
+    #[test]
+    fn clear_stop_while_preparing_resets_flag() {
+        let (tx, _rx) = async_channel::unbounded();
+        let pipeline = Pipeline::new(tx, reqwest::Client::new());
+        pipeline.request_stop_while_preparing();
+        pipeline.clear_stop_while_preparing();
+        assert!(!pipeline.cancel_before_record.load(Ordering::SeqCst));
     }
 }

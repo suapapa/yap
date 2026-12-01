@@ -69,14 +69,28 @@ Hotkeys are split into two paths because macOS `Fn` combos cannot be registered 
 
 ## 6. Permissions, Info.plist & Entitlements
 
-`crates/yap-core/src/permissions.rs` checks Accessibility via `AXIsProcessTrusted()` (`ApplicationServices.framework`) and provides System Settings deep links (`x-apple.systempreferences:...`) for:
-- Accessibility (`Privacy_Accessibility`)
-- Microphone (`Privacy_Microphone`)
-- Speech Recognition (`Privacy_SpeechRecognition`)
-- Input Monitoring (`Privacy_ListenEvent`)
+`crates/yap-core/src/permissions.rs` checks and requests macOS TCC permissions:
+
+- **Accessibility** — `AXIsProcessTrusted()` / `AXIsProcessTrustedWithOptions(prompt)` for typing, paste, and selected-text capture. Opening System Settings alone does **not** insert Yap into the list; the prompt API must run first.
+- **Input Monitoring** — `CGPreflightListenEventAccess()` / `CGRequestListenEventAccess()` for the `Fn` `CGEventTap`. This is **separate** from Accessibility; denying Input Monitoring breaks Fn even when Accessibility is green.
+- Deep links (`x-apple.systempreferences:...`) for Accessibility (`Privacy_Accessibility`), Microphone (`Privacy_Microphone`), Speech Recognition (`Privacy_SpeechRecognition`), and Input Monitoring (`Privacy_ListenEvent`).
+
+Settings → macOS Permissions shows live status tags for Accessibility and Input Monitoring. After granting Input Monitoring, the **Open System Settings** button also calls `YapEngine::retry_native_hotkeys()` so the Fn tap can be installed without restarting the app.
 
 Bundle metadata lives in `packaging/macos/`:
 - `Info.plist.in`: Sets `LSMinimumSystemVersion = 13.0`, `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`, `NSAppleEventsUsageDescription`.
 - `Entitlements.plist`: Grants `com.apple.security.device.audio-input` and `com.apple.security.automation.apple-events` (Hardened Runtime compatible).
 
 > Note: When running unbundled (`cargo run -p yap-app`), macOS attributes TCC permissions (Microphone, Accessibility, Input Monitoring) to the parent terminal app rather than `io.yap.desktop`. Test real permission flows using `make app && make run` (`dist/Yap.app`).
+
+### Signing-certificate changes & stale TCC
+
+macOS TCC rows for Accessibility / Input Monitoring are bound to the **code requirement** (certificate subject), not just the bundle id. Switching from `Apple Development: …` to `Developer ID Application: …` (or changing Team ID) leaves System Settings toggles that look “on” for the old signature while `AXIsProcessTrusted()` / `CGPreflightListenEventAccess()` stay false for the newly signed binary — Yap correctly shows yellow. Toggles may also refuse to stay off because TCC keeps relaunching/matching the orphaned entry.
+
+Reset and re-grant after any signing-identity change:
+
+```sh
+tccutil reset Accessibility io.yap.desktop
+tccutil reset ListenEvent io.yap.desktop
+# Quit Yap completely, reopen the Developer ID–signed Yap.app, then allow both prompts.
+```

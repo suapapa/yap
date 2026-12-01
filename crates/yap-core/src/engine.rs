@@ -81,6 +81,16 @@ impl YapEngine {
         let _ = self.events_tx.try_send(CoreEvent::HotkeyError(native_err));
     }
 
+    /// Retries installing the native Fn `CGEventTap` after the user grants Input Monitoring.
+    ///
+    /// No-ops when a tap is already running (`hotkey_error` is `None`) to avoid duplicate taps.
+    pub fn retry_native_hotkeys(self: &Arc<Self>) {
+        if self.hotkey_error().is_none() {
+            return;
+        }
+        self.setup_hotkeys();
+    }
+
     pub fn handle_hotkey_event(self: &Arc<Self>, ev: HotkeyEvent) {
         let mode = match ev.role {
             HotkeyRole::Dictation => VoiceMode::Dictation,
@@ -93,6 +103,7 @@ impl YapEngine {
         match (hotkey_mode, ev.state) {
             (HotkeyMode::Hold, HotkeyTriggerState::Pressed) => {
                 if state == PipelineState::Idle {
+                    self.pipeline.clear_stop_while_preparing();
                     let eng = Arc::clone(self);
                     self.runtime.spawn(async move {
                         let cfg = eng.get_config();
@@ -104,7 +115,9 @@ impl YapEngine {
                 }
             }
             (HotkeyMode::Hold, HotkeyTriggerState::Released) => {
-                if state == PipelineState::Preparing {
+                if state == PipelineState::Preparing || state == PipelineState::Idle {
+                    // Idle covers the race where Pressed spawned start_recording but
+                    // Preparing has not been published yet.
                     self.pipeline.request_stop_while_preparing();
                 } else if state == PipelineState::Recording {
                     let eng = Arc::clone(self);
@@ -119,17 +132,25 @@ impl YapEngine {
             (HotkeyMode::Toggle, HotkeyTriggerState::Pressed) => {
                 let eng = Arc::clone(self);
                 self.runtime.spawn(async move {
-                    if eng.pipeline.current_state() == PipelineState::Idle {
-                        let cfg = eng.get_config();
-                        let _ = eng
-                            .pipeline
-                            .start_recording(mode, &cfg, &eng.db, &eng.creds)
-                            .await;
-                    } else if eng.pipeline.current_state() == PipelineState::Recording {
-                        let _ = eng
-                            .pipeline
-                            .stop_recording(&eng.config, &eng.db, &eng.creds)
-                            .await;
+                    match eng.pipeline.current_state() {
+                        PipelineState::Idle => {
+                            eng.pipeline.clear_stop_while_preparing();
+                            let cfg = eng.get_config();
+                            let _ = eng
+                                .pipeline
+                                .start_recording(mode, &cfg, &eng.db, &eng.creds)
+                                .await;
+                        }
+                        PipelineState::Preparing => {
+                            eng.pipeline.request_stop_while_preparing();
+                        }
+                        PipelineState::Recording => {
+                            let _ = eng
+                                .pipeline
+                                .stop_recording(&eng.config, &eng.db, &eng.creds)
+                                .await;
+                        }
+                        _ => {}
                     }
                 });
             }
@@ -169,11 +190,15 @@ impl YapEngine {
         self.runtime.spawn(async move {
             match eng.pipeline.current_state() {
                 PipelineState::Idle => {
+                    eng.pipeline.clear_stop_while_preparing();
                     let cfg = eng.get_config();
                     let _ = eng
                         .pipeline
                         .start_recording(mode, &cfg, &eng.db, &eng.creds)
                         .await;
+                }
+                PipelineState::Preparing => {
+                    eng.pipeline.request_stop_while_preparing();
                 }
                 PipelineState::Recording => {
                     let _ = eng

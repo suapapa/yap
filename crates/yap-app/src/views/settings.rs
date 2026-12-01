@@ -13,8 +13,9 @@ use gpui_kit::*;
 use yap_core::audio::AudioInputDevice;
 use yap_core::config::{HotkeyConfig, HotkeyMode, OutputMode, ThemePreference};
 use yap_core::permissions::{
-    is_accessibility_trusted, open_input_monitoring_settings, open_microphone_settings,
+    is_accessibility_trusted, is_input_monitoring_granted, open_microphone_settings,
     open_speech_recognition_settings, request_accessibility_permission,
+    request_input_monitoring_permission,
 };
 use yap_scenes::shortcut_rules::ShortcutBinding;
 
@@ -355,6 +356,7 @@ pub fn render_settings(
     let hotkey_err = s.hotkey_error.clone();
     let mics = s.engine.list_microphones();
     let ax_ok = is_accessibility_trusted();
+    let input_ok = is_input_monitoring_granted();
     let speech_avail = s.engine.apple_speech_status();
 
     let section_title = s.i18n.t("settings.hotkey");
@@ -396,6 +398,7 @@ pub fn render_settings(
     let speech_ready_label = s.i18n.t("onboarding.permissions.status.ready");
     let check_settings_label = s.i18n.t("settings.checkSettings");
     let input_monitoring_label = s.i18n.t("settings.inputMonitoring");
+    let permission_signing_hint = s.i18n.t("settings.permissionSigningHint");
 
     let dict_combo = cfg.hotkeys.dictation.format_combo();
     let ask_combo = cfg.hotkeys.ask.format_combo();
@@ -670,6 +673,14 @@ pub fn render_settings(
                             .text_color(theme.foreground)
                             .child(permissions_section),
                     )
+                    .when(!ax_ok || !input_ok, |el| {
+                        el.child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.muted_foreground)
+                                .child(permission_signing_hint),
+                        )
+                    })
                     .child(
                         h_flex()
                             .justify_between()
@@ -680,20 +691,57 @@ pub fn render_settings(
                                     .items_center()
                                     .child(muted_label(accessibility_label, &theme))
                                     .child(if ax_ok {
+                                        Tag::success().child(granted_label.clone())
+                                    } else {
+                                        Tag::warning().child(not_granted_label.clone())
+                                    }),
+                            )
+                            .child({
+                                let ent = state_entity.clone();
+                                Button::new("perm-ax")
+                                    .label(open_settings_label.clone())
+                                    .small()
+                                    .outline()
+                                    .on_click(move |_, _, cx| {
+                                        let _ = request_accessibility_permission();
+                                        ent.read(cx).engine.retry_native_hotkeys();
+                                        ent.update(cx, |st, cx| {
+                                            st.hotkey_error = st.engine.hotkey_error();
+                                            cx.notify();
+                                        });
+                                    })
+                            }),
+                    )
+                    .child(
+                        h_flex()
+                            .justify_between()
+                            .items_center()
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .items_center()
+                                    .child(muted_label(input_monitoring_label, &theme))
+                                    .child(if input_ok {
                                         Tag::success().child(granted_label)
                                     } else {
                                         Tag::warning().child(not_granted_label)
                                     }),
                             )
-                            .child(
-                                Button::new("perm-ax")
+                            .child({
+                                let ent = state_entity.clone();
+                                Button::new("perm-input")
                                     .label(open_settings_label.clone())
                                     .small()
                                     .outline()
-                                    .on_click(|_, _, _| {
-                                        let _ = request_accessibility_permission();
-                                    }),
-                            ),
+                                    .on_click(move |_, _, cx| {
+                                        let _ = request_input_monitoring_permission();
+                                        ent.read(cx).engine.retry_native_hotkeys();
+                                        ent.update(cx, |st, cx| {
+                                            st.hotkey_error = st.engine.hotkey_error();
+                                            cx.notify();
+                                        });
+                                    })
+                            }),
                     )
                     .child(
                         h_flex()
@@ -725,23 +773,10 @@ pub fn render_settings(
                             )
                             .child(
                                 Button::new("perm-speech")
-                                    .label(open_settings_label.clone())
-                                    .small()
-                                    .outline()
-                                    .on_click(|_, _, _| open_speech_recognition_settings()),
-                            ),
-                    )
-                    .child(
-                        h_flex()
-                            .justify_between()
-                            .items_center()
-                            .child(muted_label(input_monitoring_label, &theme))
-                            .child(
-                                Button::new("perm-input")
                                     .label(open_settings_label)
                                     .small()
                                     .outline()
-                                    .on_click(|_, _, _| open_input_monitoring_settings()),
+                                    .on_click(|_, _, _| open_speech_recognition_settings()),
                             ),
                     ),
             ),

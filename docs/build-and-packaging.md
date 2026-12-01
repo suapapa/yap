@@ -49,6 +49,8 @@ make clean-all    # Remove dist/ and Cargo target/
 2. Fallback: first `Apple Development: ...` certificate (uses `--options runtime --timestamp`)
 3. Fallback: ad-hoc `-` signature (local development only)
 
+Changing between Development and Developer ID (or Team IDs) invalidates existing Accessibility / Input Monitoring grants for `io.yap.desktop`. Reset with `tccutil reset Accessibility|ListenEvent io.yap.desktop` and re-allow in System Settings — see [`macos-platform.md`](macos-platform.md#signing-certificate-changes--stale-tcc).
+
 Inspect available identities and local signing files:
 ```sh
 make signing-info
