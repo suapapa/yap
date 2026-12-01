@@ -139,8 +139,11 @@ zip: app
 package: app dmg
 
 notarize: dmg
-	@if ! codesign -dv "$(APP_BUNDLE)" 2>&1 | grep -q "Authority=Developer ID Application:"; then \
+	@# macOS 15+/26 `codesign -dv` omits Authority lines; need at least `-dvv`.
+	@if ! codesign -dvv "$(APP_BUNDLE)" 2>&1 | grep -q "Authority=Developer ID Application:"; then \
 		echo "Error: $(APP_BUNDLE) is not signed with a 'Developer ID Application' certificate."; \
+		echo "codesign -dvv output:"; \
+		codesign -dvv "$(APP_BUNDLE)" 2>&1 || true; \
 		echo "Run 'make import-cert' to import $(CERT_P12) and re-run 'make notarize'."; \
 		exit 1; \
 	fi

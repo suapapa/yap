@@ -51,6 +51,8 @@ make clean-all    # Remove dist/ and Cargo target/
 
 Changing between Development and Developer ID (or Team IDs) invalidates existing Accessibility / Input Monitoring grants for `io.yap.desktop`. Reset with `tccutil reset Accessibility|ListenEvent io.yap.desktop` and re-allow in System Settings — see [`macos-platform.md`](macos-platform.md#signing-certificate-changes--stale-tcc).
 
+`make notarize` verifies Developer ID signing with `codesign -dvv` (not `-dv`). On recent macOS, `-dv` no longer prints `Authority=` lines, which previously caused a false "not signed with Developer ID" failure in CI after a successful codesign.
+
 Inspect available identities and local signing files:
 ```sh
 make signing-info
