@@ -27,7 +27,8 @@
     "mainNavigation": "Main navigation",
     "dictionary": "Dictionary",
     "personalization": "Personalization",
-    "models": "Models"
+    "models": "Models",
+    "about": "About"
   },
   "ask": {
     "title": "Ask",
@@ -635,6 +636,7 @@
     "selectedTextContext": "Use selected text in Ask/polish",
     "selectedTextContextDesc": "Lets Ask and polish summarize, rewrite, or translate selected text. Uses more AI tokens.",
     "targetLanguage": "Translate to",
+    "doNotTranslate": "Don't translate",
     "manageTranslationTargets": "Manage languages",
     "translationTarget": "Translation target",
     "setActiveTranslationTarget": "Set active translation target",
@@ -731,11 +733,14 @@
     "micVirtual": "Virtual",
     "micOther": "External",
     "micSystemDefault": "System default",
-    "micRefresh": "Refresh microphones",
+    "micRefresh": "Refresh",
+    "micSearchPlaceholder": "Search microphones",
+    "micUnavailableShort": "unavailable",
     "micUnavailable": "This microphone isn't connected. The system default is used until it's back.",
     "interactionSounds": "Play sounds when recording starts and stops",
     "muteBackgroundAudio": "Mute other audio while dictating",
     "aboutPage": {
+      "description": "Local-first speech-to-text for macOS",
       "version": "Version",
       "checkUpdates": "Check for updates",
       "privacy": "Privacy policy",
@@ -871,6 +876,7 @@
     "addedTerms": "Added {{count}} terms",
     "failedToMerge": "Failed to merge terms",
     "myScenes": "My Scenes",
+    "selectScene": "Active scene",
     "noCustomScenes": "No custom scenes yet",
     "noCustomScenesDesc": "Create a local scene to save a reusable AI polish prompt.",
     "newScene": "New scene",
@@ -1568,10 +1574,26 @@
     "previewPrefix": "Preview: {{text}}",
     "addScene": "Add Scene",
     "mapWorkChat": "Map as Work Chat",
+    "addMapping": "Add mapping",
+    "selectApp": "Search apps…",
+    "refreshApps": "Refresh app list",
+    "mappingMultiHint": "Assign multiple apps to the same writing context. Example: map Slack and Teams both to Work Chat.",
     "styleCustom": "Custom",
     "placeholderPrompt": "e.g., Always use concise bullet points for status updates.",
     "placeholderScenePrompt": "Instruction prompt template",
     "placeholderAppId": "Bundle ID or app name (e.g. com.tinyspeck.slackmacgap)",
-    "placeholderAppName": "Display name (e.g. Slack)"
+    "placeholderAppName": "Display name (e.g. Slack)",
+    "family": {
+      "email": "Email",
+      "work_chat": "Work Chat",
+      "personal_chat": "Personal Chat",
+      "document": "Document",
+      "project_management": "Project Management",
+      "developer_collaboration": "Developer Collab",
+      "prompt_or_code": "Code & Prompts",
+      "support": "Support",
+      "social": "Social",
+      "general": "General"
+    }
   }
 }

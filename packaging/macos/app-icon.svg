@@ -1,18 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#F5F5F7"/>
-      <stop offset="100%" stop-color="#E8E8ED"/>
-    </linearGradient>
-  </defs>
-  <!-- Rounded square background -->
-  <rect x="0" y="0" width="1024" height="1024" rx="228" ry="228" fill="url(#bg)"/>
-  <!-- Microphone body -->
-  <rect x="412" y="240" width="200" height="320" rx="100" ry="100" fill="#1D1D1F"/>
-  <!-- Microphone arc -->
-  <path d="M332 520 Q332 660 512 660 Q692 660 692 520" fill="none" stroke="#1D1D1F" stroke-width="44" stroke-linecap="round"/>
-  <!-- Microphone stand -->
-  <line x1="512" y1="660" x2="512" y2="760" stroke="#1D1D1F" stroke-width="44" stroke-linecap="round"/>
-  <!-- Base -->
-  <line x1="412" y1="760" x2="612" y2="760" stroke="#1D1D1F" stroke-width="44" stroke-linecap="round"/>
+  <!--
+    Boom-mic mark locked to tray template proportions (22×22 cells):
+      mount 8×1 · arm 2×3 · cradle span 10 / legs 5 · capsule 6×10
+    Fill-only geometry keeps app UI and icns rasterization in sync.
+  -->
+  <rect x="0" y="0" width="1024" height="1024" rx="228" ry="228" fill="#EFEFF2"/>
+  <!-- Boom mount (봉): ~1.33× capsule width -->
+  <rect x="362" y="214" width="300" height="52" rx="26" ry="26" fill="#1D1D1F"/>
+  <!-- Boom arm (암): ~⅓ capsule width, ~⅓ capsule height -->
+  <rect x="486" y="244" width="52" height="112" rx="26" ry="26" fill="#1D1D1F"/>
+  <!-- Cradle top bar -->
+  <rect x="362" y="332" width="300" height="52" rx="26" ry="26" fill="#1D1D1F"/>
+  <!-- Cradle left leg -->
+  <rect x="326" y="358" width="52" height="200" rx="26" ry="26" fill="#1D1D1F"/>
+  <!-- Cradle right leg -->
+  <rect x="646" y="358" width="52" height="200" rx="26" ry="26" fill="#1D1D1F"/>
+  <!-- Microphone capsule -->
+  <rect x="402" y="456" width="220" height="360" rx="110" ry="110" fill="#1D1D1F"/>
 </svg>

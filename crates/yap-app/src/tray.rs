@@ -52,7 +52,7 @@ pub fn init_tray(tx: Sender<TrayAction>) -> anyhow::Result<TrayHandle> {
 }
 
 fn build_template_mic_icon() -> anyhow::Result<Icon> {
-    // 22x22 RGBA monochrome template icon (clean rounded mic capsule + stand)
+    // 22x22 RGBA monochrome template: boom mic hanging from above
     const W: usize = 22;
     const H: usize = 22;
     let mut rgba = vec![0u8; W * H * 4];
@@ -67,30 +67,31 @@ fn build_template_mic_icon() -> anyhow::Result<Icon> {
         }
     };
 
-    // Mic capsule (x: 8..=13, y: 3..=12)
-    for y in 3..=12 {
+    // Boom mount
+    for x in 7..=14 {
+        set_px(x, 2, 255);
+    }
+    // Boom arm
+    for y in 3..=5 {
+        set_px(10, y, 255);
+        set_px(11, y, 255);
+    }
+    // Cradle (inverted U above capsule)
+    for x in 7..=14 {
+        set_px(x, 6, 220);
+    }
+    for y in 7..=11 {
+        set_px(6, y, 220);
+        set_px(15, y, 220);
+    }
+    // Mic capsule hanging below (x: 8..=13, y: 9..=18)
+    for y in 9..=18 {
         for x in 8..=13 {
-            let corner = (y == 3 || y == 12) && (x == 8 || x == 13);
+            let corner = (y == 9 || y == 18) && (x == 8 || x == 13);
             if !corner {
                 set_px(x, y, 255);
             }
         }
-    }
-    // Outer cradle arc (y: 10..=15)
-    for y in 10..=14 {
-        set_px(6, y, 220);
-        set_px(15, y, 220);
-    }
-    for x in 7..=14 {
-        set_px(x, 15, 220);
-    }
-    // Stem & base
-    for y in 16..=18 {
-        set_px(10, y, 255);
-        set_px(11, y, 255);
-    }
-    for x in 7..=14 {
-        set_px(x, 19, 255);
     }
 
     Ok(Icon::from_rgba(rgba, W as u32, H as u32)?)

@@ -27,7 +27,8 @@
     "mainNavigation": "메인 내비게이션",
     "dictionary": "사전",
     "personalization": "개인화",
-    "models": "모델"
+    "models": "모델",
+    "about": "정보"
   },
   "ask": {
     "title": "질문",
@@ -634,6 +635,7 @@
     "selectedTextContext": "선택된 텍스트 컨텍스트",
     "selectedTextContextDesc": "활성화하면 전경 앱에서 선택된 텍스트를 Ctrl+C 시뮬레이션으로 캡처하여 LLM에 컨텍스트로 전달합니다.",
     "targetLanguage": "번역 대상",
+    "doNotTranslate": "번역하지 않기",
     "manageTranslationTargets": "언어 관리",
     "translationTarget": "번역 대상",
     "setActiveTranslationTarget": "현재 번역 대상으로 설정",
@@ -731,11 +733,14 @@
     "micVirtual": "가상",
     "micOther": "외장",
     "micSystemDefault": "시스템 기본값",
-    "micRefresh": "마이크 목록 새로고침",
+    "micRefresh": "새로고침",
+    "micSearchPlaceholder": "마이크 검색",
+    "micUnavailableShort": "연결 안 됨",
     "micUnavailable": "이 마이크가 연결되어 있지 않아요. 다시 연결될 때까지 시스템 기본 마이크를 사용해요.",
     "interactionSounds": "녹음 시작·종료 시 효과음 재생",
     "muteBackgroundAudio": "받아쓰기 중 다른 오디오 음소거",
     "aboutPage": {
+      "description": "macOS용 로컬 우선 음성 → 텍스트 앱",
       "version": "버전",
       "checkUpdates": "업데이트 확인",
       "privacy": "개인정보 처리방침",
@@ -871,6 +876,7 @@
     "addedTerms": "{{count}}개 용어 추가됨",
     "failedToMerge": "용어 병합에 실패했습니다",
     "myScenes": "내 장면",
+    "selectScene": "활성 장면",
     "noCustomScenes": "아직 사용자 지정 장면이 없습니다",
     "noCustomScenesDesc": "로컬 장면을 만들어 재사용할 AI 다듬기 지침을 저장하세요.",
     "newScene": "새 장면",
@@ -1568,10 +1574,26 @@
     "previewPrefix": "미리보기: {{text}}",
     "addScene": "장면 추가",
     "mapWorkChat": "업무 채팅으로 매핑",
+    "addMapping": "매핑 추가",
+    "selectApp": "앱 검색…",
+    "refreshApps": "앱 목록 새로고침",
+    "mappingMultiHint": "같은 문맥 분류에 여러 앱을 넣을 수 있습니다. 예: Slack·Teams를 모두 업무 채팅으로.",
     "styleCustom": "사용자 지정",
     "placeholderPrompt": "예: 상태 업데이트는 항상 간결한 불릿 포인트로 작성하세요.",
     "placeholderScenePrompt": "지침 프롬프트 템플릿",
     "placeholderAppId": "번들 ID 또는 앱 이름 (예: com.tinyspeck.slackmacgap)",
-    "placeholderAppName": "표시 이름 (예: Slack)"
+    "placeholderAppName": "표시 이름 (예: Slack)",
+    "family": {
+      "email": "이메일",
+      "work_chat": "업무 채팅",
+      "personal_chat": "개인 채팅",
+      "document": "문서",
+      "project_management": "프로젝트 관리",
+      "developer_collaboration": "개발 협업",
+      "prompt_or_code": "코드·프롬프트",
+      "support": "고객지원",
+      "social": "소셜",
+      "general": "일반"
+    }
   }
 }

@@ -4,7 +4,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable as _};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, IconName, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use yap_core::events::VoiceMode;
@@ -62,6 +62,7 @@ pub fn render_history(
                 .child({
                     let ent = state_entity.clone();
                     Button::new("history-clear")
+                        .icon(IconName::Delete)
                         .label(clear_all)
                         .small()
                         .danger()
@@ -180,7 +181,9 @@ pub fn render_history(
                                     .gap_1()
                                     .child(
                                         Button::new(eid("hist-copy", id))
-                                            .label(copy_label)
+                                            .icon(IconName::Copy)
+                                            .tooltip(copy_label.clone())
+                                            .accessibility_label(copy_label)
                                             .small()
                                             .ghost()
                                             .on_click(move |_, _, _| {
@@ -191,7 +194,9 @@ pub fn render_history(
                                         let ent = state_entity.clone();
                                         el.child(
                                             Button::new(eid("hist-retry", id))
-                                                .label(retry_label)
+                                                .icon(IconName::RefreshCw)
+                                                .tooltip(retry_label.clone())
+                                                .accessibility_label(retry_label)
                                                 .small()
                                                 .ghost()
                                                 .on_click(move |_, _, cx| {
@@ -207,9 +212,11 @@ pub fn render_history(
                                     .child({
                                         let ent = state_entity.clone();
                                         Button::new(eid("hist-del", id))
-                                            .label(delete_label)
+                                            .icon(IconName::Delete)
+                                            .tooltip(delete_label.clone())
+                                            .accessibility_label(delete_label)
                                             .small()
-                                            .ghost()
+                                            .danger()
                                             .on_click(move |_, _, cx| {
                                                 ent.update(cx, |st, cx| {
                                                     let _ = st.engine.db.delete_history(id);

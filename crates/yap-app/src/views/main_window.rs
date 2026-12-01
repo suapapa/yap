@@ -1,11 +1,17 @@
 use crate::state::{ActiveTab, AppState};
+use crate::views::about::render_about;
 use crate::views::dictionary::{render_dictionary, DictionaryInputs};
 use crate::views::history::render_history;
 use crate::views::home::render_home;
 use crate::views::models::{render_models, ModelsViewInputs, SttLanguageItem};
-use crate::views::personalization::{render_personalization, PersonalizationInputs};
-use crate::views::settings::render_settings;
-use crate::views::ui::{eid, muted_label};
+use crate::views::personalization::{
+    parse_polish_style, render_personalization, PersonalizationInputs,
+};
+use crate::views::settings::{
+    parse_hotkey_mode, parse_output_mode, parse_theme_pref, render_settings, SettingsInputs,
+    DICTATION_PRESET_FN, DICTATION_PRESET_OPT_SPACE, TARGET_LANG_OFF,
+};
+use crate::views::ui::{eid, muted_label, ChoiceItem};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
@@ -18,6 +24,7 @@ use gpui_kit::*;
 use yap_core::events::PipelineState;
 use yap_core::stt::config::normalize_stt_language;
 use yap_scenes::i18n::Language;
+use yap_scenes::shortcut_rules::ShortcutBinding;
 
 const SIDEBAR_WIDTH: Pixels = px(220.);
 #[cfg(target_os = "macos")]
@@ -32,18 +39,24 @@ const CONTENT_TITLEBAR_HEIGHT: Pixels = px(0.);
 pub struct MainWindowView {
     pub state: Entity<AppState>,
     models_inputs: ModelsViewInputs,
+    settings_inputs: SettingsInputs,
     history_search: Entity<InputState>,
     personalization_inputs: PersonalizationInputs,
     dictionary_inputs: DictionaryInputs,
     last_ui_language: Language,
+    last_installed_apps_gen: u64,
     active_drag_strip: Option<&'static str>,
 }
 
 impl MainWindowView {
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let last_ui_language = state.read(cx).i18n.language();
+        let (last_ui_language, last_installed_apps_gen) = {
+            let s = state.read(cx);
+            (s.i18n.language(), s.installed_apps_gen)
+        };
         let history_placeholder = state.read(cx).i18n.t("history.searchPlaceholder");
         let models_inputs = ModelsViewInputs::new(&state, window, cx);
+        let settings_inputs = SettingsInputs::new(&state, window, cx);
         let personalization_inputs = PersonalizationInputs::new(&state, window, cx);
         let dictionary_inputs = DictionaryInputs::new(&state, window, cx);
         let history_search =
@@ -69,23 +82,256 @@ impl MainWindowView {
         )
         .detach();
 
+        cx.subscribe_in(
+            &models_inputs.stt_provider,
+            window,
+            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
+                let SelectEvent::Confirm(value) = event;
+                if let Some(pid) = value.as_deref() {
+                    this.models_inputs
+                        .apply_stt_provider(&this.state, pid, window, cx);
+                }
+            },
+        )
+        .detach();
+
+        cx.subscribe_in(
+            &models_inputs.llm_provider,
+            window,
+            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
+                let SelectEvent::Confirm(value) = event;
+                if let Some(pid) = value.as_deref() {
+                    this.models_inputs
+                        .apply_llm_provider(&this.state, pid, window, cx);
+                }
+            },
+        )
+        .detach();
+
+        cx.subscribe_in(
+            &settings_inputs.microphone,
+            window,
+            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
+                let SelectEvent::Confirm(value) = event;
+                let next = value.as_ref().filter(|id| !id.is_empty()).cloned();
+                this.state.update(cx, |st, cx| {
+                    if st.config.microphone_device != next {
+                        st.config.microphone_device = next;
+                        st.save_config(cx, Some(window));
+                        cx.notify();
+                    }
+                });
+            },
+        )
+        .detach();
+
+        cx.subscribe_in(
+            &settings_inputs.hotkey_mode,
+            window,
+            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
+                let SelectEvent::Confirm(value) = event;
+                if let Some(mode) = value.as_deref().and_then(parse_hotkey_mode) {
+                    this.state.update(cx, |st, cx| {
+                        if st.config.hotkey_mode != mode {
+                            st.config.hotkey_mode = mode;
+                            st.save_config(cx, Some(window));
+                            cx.notify();
+                        }
+                    });
+                }
+            },
+        )
+        .detach();
+
+        cx.subscribe_in(
+            &settings_inputs.dictation_preset,
+            window,
+            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
+                let SelectEvent::Confirm(value) = event;
+                let binding = match value.as_deref() {
+                    Some(DICTATION_PRESET_FN) => Some(ShortcutBinding::new(vec![], "Fn")),
+                    Some(DICTATION_PRESET_OPT_SPACE) => {
+                        Some(ShortcutBinding::new(vec!["Option".into()], "Space"))
+                    }
+                    _ => None,
+                };
+                if let Some(binding) = binding {
+                    this.state.update(cx, |st, cx| {
+                        if st.config.hotkeys.dictation != binding {
+                            st.config.hotkeys.dictation = binding;
+                            st.save_config(cx, Some(window));
+                            cx.notify();
+                        }
+                    });
+                }
+            },
+        )
+        .detach();
+
+        cx.subscribe_in(
+            &settings_inputs.output_mode,
+            window,
+            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
+                let SelectEvent::Confirm(value) = event;
+                if let Some(mode) = value.as_deref().and_then(parse_output_mode) {
+                    this.state.update(cx, |st, cx| {
+                        if st.config.output_mode != mode {
+                            st.config.output_mode = mode;
+                            st.save_config(cx, Some(window));
+                            cx.notify();
+                        }
+                    });
+                }
+            },
+        )
+        .detach();
+
+        cx.subscribe_in(
+            &settings_inputs.target_lang,
+            window,
+            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
+                let SelectEvent::Confirm(value) = event;
+                let id = value.as_deref().unwrap_or(TARGET_LANG_OFF);
+                this.state.update(cx, |st, cx| {
+                    if id.is_empty() {
+                        if st.config.translate_enabled {
+                            st.config.translate_enabled = false;
+                            st.save_config(cx, Some(window));
+                            cx.notify();
+                        }
+                    } else if !st.config.translate_enabled || st.config.target_lang != id {
+                        st.config.translate_enabled = true;
+                        st.config.target_lang = id.to_string();
+                        st.save_config(cx, Some(window));
+                        cx.notify();
+                    }
+                });
+            },
+        )
+        .detach();
+
+        cx.subscribe_in(
+            &settings_inputs.theme,
+            window,
+            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
+                let SelectEvent::Confirm(value) = event;
+                if let Some(pref) = value.as_deref().and_then(parse_theme_pref) {
+                    this.state.update(cx, |st, cx| {
+                        if st.config.theme != pref {
+                            st.config.theme = pref;
+                            st.save_config(cx, Some(window));
+                            cx.notify();
+                        }
+                    });
+                }
+            },
+        )
+        .detach();
+
+        cx.subscribe_in(
+            &settings_inputs.ui_language,
+            window,
+            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
+                let SelectEvent::Confirm(value) = event;
+                if let Some(code) = value.as_deref() {
+                    this.state.update(cx, |st, cx| {
+                        if st.config.ui_language != code {
+                            st.config.ui_language = code.to_string();
+                            st.save_config(cx, Some(window));
+                            cx.notify();
+                        }
+                    });
+                }
+            },
+        )
+        .detach();
+
+        cx.subscribe_in(
+            &personalization_inputs.polish_style,
+            window,
+            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
+                let SelectEvent::Confirm(value) = event;
+                if let Some(style) = value.as_deref().and_then(parse_polish_style) {
+                    this.state.update(cx, |st, cx| {
+                        if st.config.personalization.polish_style != style {
+                            st.config.personalization.polish_style = style;
+                            st.save_config(cx, Some(window));
+                            cx.notify();
+                        }
+                    });
+                }
+            },
+        )
+        .detach();
+
+        cx.subscribe_in(
+            &personalization_inputs.active_scene,
+            window,
+            |this, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, window, cx| {
+                let SelectEvent::Confirm(value) = event;
+                if let Some(scene_id) = value.as_deref() {
+                    this.state.update(cx, |st, cx| {
+                        if st.config.personalization.active_scene_id != scene_id {
+                            st.config.personalization.active_scene_id = scene_id.to_string();
+                            st.save_config(cx, Some(window));
+                            cx.notify();
+                        }
+                    });
+                }
+            },
+        )
+        .detach();
+
         cx.observe_in(&state, window, |this, state, window, cx| {
-            let (ui_lang, auto_label, stt_lang) = {
+            let (
+                ui_lang,
+                auto_label,
+                stt_lang,
+                local_suffix,
+                stt_provider,
+                llm_provider,
+                installed_apps_gen,
+            ) = {
                 let s = state.read(cx);
                 (
                     s.i18n.language(),
                     s.i18n.t("settings.autoDetect"),
                     s.config.stt_language.clone(),
+                    s.i18n.t("modelsPage.localSuffix"),
+                    s.config.stt_provider.clone(),
+                    s.config.llm_provider.clone(),
+                    s.installed_apps_gen,
                 )
             };
             let ui_lang_changed = this.last_ui_language != ui_lang;
             if ui_lang_changed {
                 this.last_ui_language = ui_lang;
             }
+            let refresh_apps = this.last_installed_apps_gen != installed_apps_gen;
+            if refresh_apps {
+                this.last_installed_apps_gen = installed_apps_gen;
+            }
             this.models_inputs.sync_stt_language(
                 &auto_label,
                 stt_lang.as_deref(),
                 ui_lang_changed,
+                window,
+                cx,
+            );
+            this.models_inputs.sync_providers(
+                &local_suffix,
+                &stt_provider,
+                &llm_provider,
+                ui_lang_changed,
+                window,
+                cx,
+            );
+            this.settings_inputs
+                .sync_from_config(&this.state, ui_lang_changed, window, cx);
+            this.personalization_inputs.sync_from_config(
+                &this.state,
+                ui_lang_changed,
+                refresh_apps,
                 window,
                 cx,
             );
@@ -96,10 +342,12 @@ impl MainWindowView {
         Self {
             state,
             models_inputs,
+            settings_inputs,
             history_search,
             personalization_inputs,
             dictionary_inputs,
             last_ui_language,
+            last_installed_apps_gen,
             active_drag_strip: None,
         }
     }
@@ -180,6 +428,7 @@ impl Render for MainWindowView {
             (ActiveTab::Personalization, s.i18n.t("nav.personalization")),
             (ActiveTab::Dictionary, s.i18n.t("nav.dictionary")),
             (ActiveTab::Settings, s.i18n.t("nav.settings")),
+            (ActiveTab::About, s.i18n.t("nav.about")),
         ];
 
         h_flex()
@@ -295,6 +544,7 @@ impl Render for MainWindowView {
                     .min_w_0()
                     .h_full()
                     .overflow_hidden()
+                    .bg(theme.background)
                     .when(!is_fullscreen, |el| {
                         el.child(self.render_titlebar_drag_strip(
                             "content-titlebar-drag",
@@ -344,7 +594,11 @@ impl Render for MainWindowView {
                                         )
                                         .into_any_element(),
                                         ActiveTab::Settings => {
-                                            render_settings(&self.state, cx).into_any_element()
+                                            render_settings(&self.state, &self.settings_inputs, cx)
+                                                .into_any_element()
+                                        }
+                                        ActiveTab::About => {
+                                            render_about(&self.state, cx).into_any_element()
                                         }
                                     }),
                             ),

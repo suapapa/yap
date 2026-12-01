@@ -1,4 +1,4 @@
-# Yap
+# YAP — Your Audio Prompt
 
 macOS용 **로컬 우선(local-first) 음성 → 텍스트** 데스크톱 앱입니다.  
 핫키로 말하고, STT로 받아 적은 뒤 LLM으로 다듬어 현재 앱에 바로 넣습니다. SaaS 계정·클라우드 동기화 없이 동작하며, 필요하면 본인 API 키(BYOK)만 씁니다.

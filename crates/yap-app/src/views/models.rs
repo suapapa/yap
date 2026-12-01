@@ -1,14 +1,14 @@
 use crate::state::{AppState, ModelsSubTab};
-use crate::views::ui::{card_box, eid, muted_label};
+use crate::views::ui::{
+    card_box, choice_item, muted_label, new_choice_select, sync_choice_select, ChoiceItem,
+};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::select::{SearchableVec, Select, SelectItem, SelectState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{
-    h_flex, v_flex, ActiveTheme as _, IndexPath, Selectable as _, Sizable as _, Theme,
-};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, IndexPath, Sizable as _, Theme};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use yap_core::config::{LLM_PRESETS, STT_PRESETS};
@@ -105,11 +105,49 @@ pub fn build_stt_language_items(
     items
 }
 
+pub fn build_stt_provider_items(local_suffix: &str, current: &str) -> Vec<ChoiceItem> {
+    let mut items: Vec<ChoiceItem> = STT_PRESETS
+        .iter()
+        .map(|preset| {
+            let label = if preset.is_local {
+                format!("{} {}", preset.label, local_suffix)
+            } else {
+                preset.label.to_string()
+            };
+            choice_item(preset.id, label)
+        })
+        .collect();
+    if !current.is_empty() && !items.iter().any(|item| item.id == current) {
+        items.push(choice_item(current, format!("{current} (custom)")));
+    }
+    items
+}
+
+pub fn build_llm_provider_items(local_suffix: &str, current: &str) -> Vec<ChoiceItem> {
+    let mut items: Vec<ChoiceItem> = LLM_PRESETS
+        .iter()
+        .map(|preset| {
+            let label = if preset.is_local {
+                format!("{} {}", preset.label, local_suffix)
+            } else {
+                preset.label.to_string()
+            };
+            choice_item(preset.id, label)
+        })
+        .collect();
+    if !current.is_empty() && !items.iter().any(|item| item.id == current) {
+        items.push(choice_item(current, format!("{current} (custom)")));
+    }
+    items
+}
+
 pub struct ModelsViewInputs {
+    pub stt_provider: Entity<SelectState<SearchableVec<ChoiceItem>>>,
     pub stt_url: Entity<InputState>,
     pub stt_model: Entity<InputState>,
     pub stt_key: Entity<InputState>,
     pub stt_language: Entity<SelectState<SearchableVec<SttLanguageItem>>>,
+    pub llm_provider: Entity<SelectState<SearchableVec<ChoiceItem>>>,
     pub llm_url: Entity<InputState>,
     pub llm_model: Entity<InputState>,
     pub llm_key: Entity<InputState>,
@@ -117,11 +155,12 @@ pub struct ModelsViewInputs {
 
 impl ModelsViewInputs {
     pub fn new(state_entity: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Self {
-        let (cfg, auto_label, stt_key_val, llm_key_val, stt_key_ph, llm_key_ph) = {
+        let (cfg, auto_label, local_suffix, stt_key_val, llm_key_val, stt_key_ph, llm_key_ph) = {
             let s = state_entity.read(cx);
             (
                 s.config.clone(),
                 s.i18n.t("settings.autoDetect"),
+                s.i18n.t("modelsPage.localSuffix"),
                 s.engine
                     .creds
                     .get_stt_key(&s.config.stt_provider)
@@ -135,6 +174,13 @@ impl ModelsViewInputs {
             )
         };
 
+        let stt_provider = new_choice_select(
+            build_stt_provider_items(&local_suffix, &cfg.stt_provider),
+            &cfg.stt_provider,
+            true,
+            window,
+            cx,
+        );
         let stt_url = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("http://localhost:8000/v1")
@@ -161,6 +207,13 @@ impl ModelsViewInputs {
             SelectState::new(SearchableVec::new(lang_items), selected_ix, window, cx)
                 .searchable(true)
         });
+        let llm_provider = new_choice_select(
+            build_llm_provider_items(&local_suffix, &cfg.llm_provider),
+            &cfg.llm_provider,
+            true,
+            window,
+            cx,
+        );
         let llm_url = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("http://localhost:11434/v1")
@@ -179,10 +232,12 @@ impl ModelsViewInputs {
         });
 
         Self {
+            stt_provider,
             stt_url,
             stt_model,
             stt_key,
             stt_language,
+            llm_provider,
             llm_url,
             llm_model,
             llm_key,
@@ -221,6 +276,109 @@ impl ModelsViewInputs {
                 }
             });
         }
+    }
+
+    pub fn sync_providers(
+        &self,
+        local_suffix: &str,
+        stt_provider: &str,
+        llm_provider: &str,
+        force_labels: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        sync_choice_select(
+            &self.stt_provider,
+            force_labels.then(|| build_stt_provider_items(local_suffix, stt_provider)),
+            stt_provider,
+            window,
+            cx,
+        );
+        sync_choice_select(
+            &self.llm_provider,
+            force_labels.then(|| build_llm_provider_items(local_suffix, llm_provider)),
+            llm_provider,
+            window,
+            cx,
+        );
+    }
+
+    pub fn apply_stt_provider(
+        &self,
+        state_entity: &Entity<AppState>,
+        pid: &str,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let key_val = state_entity
+            .read(cx)
+            .engine
+            .creds
+            .get_stt_key(pid)
+            .unwrap_or_default();
+        self.stt_key
+            .update(cx, |inp, cx| inp.set_value(&key_val, window, cx));
+        if pid == "custom-whisper" {
+            let (url, mdl) = {
+                let cfg = &state_entity.read(cx).config;
+                (
+                    cfg.custom_whisper_base_url.clone(),
+                    cfg.custom_whisper_model.clone(),
+                )
+            };
+            self.stt_url
+                .update(cx, |inp, cx| inp.set_value(&url, window, cx));
+            self.stt_model
+                .update(cx, |inp, cx| inp.set_value(&mdl, window, cx));
+        }
+        state_entity.update(cx, |st, cx| {
+            if st.config.stt_provider != pid {
+                st.config.stt_provider = pid.to_string();
+                st.stt_test_status = None;
+                st.save_config(cx, Some(window));
+                cx.notify();
+            }
+        });
+    }
+
+    pub fn apply_llm_provider(
+        &self,
+        state_entity: &Entity<AppState>,
+        pid: &str,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let Some(preset) = LLM_PRESETS.iter().find(|p| p.id == pid) else {
+            state_entity.update(cx, |st, cx| {
+                if st.config.llm_provider != pid {
+                    st.config.llm_provider = pid.to_string();
+                    st.llm_test_status = None;
+                    st.save_config(cx, Some(window));
+                    cx.notify();
+                }
+            });
+            return;
+        };
+        let key_val = state_entity
+            .read(cx)
+            .engine
+            .creds
+            .get_llm_key(pid)
+            .unwrap_or_default();
+        self.llm_url
+            .update(cx, |i, cx| i.set_value(preset.default_base_url, window, cx));
+        self.llm_model
+            .update(cx, |i, cx| i.set_value(preset.default_model, window, cx));
+        self.llm_key
+            .update(cx, |i, cx| i.set_value(&key_val, window, cx));
+        state_entity.update(cx, |st, cx| {
+            st.config.llm_provider = pid.to_string();
+            st.config.llm_base_url = preset.default_base_url.to_string();
+            st.config.llm_model = preset.default_model.to_string();
+            st.llm_test_status = None;
+            st.save_config(cx, Some(window));
+            cx.notify();
+        });
     }
 }
 
@@ -297,16 +455,13 @@ fn render_stt_tab(
 ) -> impl IntoElement {
     let s = state_entity.read(cx);
     let current = s.config.stt_provider.clone();
-    let selected_lang_code = selected_stt_language_code(s.config.stt_language.as_deref());
     let needs_key = stt_provider_requires_api_key(&current);
     let test_status = s.stt_test_status.clone();
     let apple_avail = (current == "apple-speech").then(|| s.engine.apple_speech_status());
     let input_lang_label = s.i18n.t("modelsPage.inputLanguage");
     let input_lang_search = s.i18n.t("modelsPage.inputLanguageSearch");
     let input_lang_hint = s.i18n.t("modelsPage.inputLanguageHint");
-    let auto_detect_label = s.i18n.t("settings.autoDetect");
     let select_stt = s.i18n.t("modelsPage.selectStt");
-    let local_suffix = s.i18n.t("modelsPage.localSuffix");
     let ready_label = s.i18n.t("modelsPage.ready");
     let needs_setup_label = s.i18n.t("modelsPage.needsSetup");
     let quick_presets = s.i18n.t("modelsPage.quickLocalPresets");
@@ -319,13 +474,6 @@ fn render_stt_tab(
     };
     let save_stt = s.i18n.t("modelsPage.saveStt");
     let test_connection = s.i18n.t("onboarding.stt.testButton");
-    let quick_languages = [
-        ("", auto_detect_label),
-        ("ko", "한국어".to_string()),
-        ("en", "English".to_string()),
-        ("ja", "日本語".to_string()),
-        ("zh", "中文".to_string()),
-    ];
 
     v_flex()
         .gap_4()
@@ -342,60 +490,11 @@ fn render_stt_tab(
                             .child(select_stt),
                     )
                     .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap_2()
-                            .children(STT_PRESETS.iter().map(|preset| {
-                                let selected = current == preset.id;
-                                let ent = state_entity.clone();
-                                let stt_url = inputs.stt_url.clone();
-                                let stt_model = inputs.stt_model.clone();
-                                let stt_key = inputs.stt_key.clone();
-                                let pid = preset.id;
-                                let label = if preset.is_local {
-                                    format!("{} {}", preset.label, local_suffix)
-                                } else {
-                                    preset.label.to_string()
-                                };
-                                Button::new(eid("stt-preset", pid))
-                                    .label(label)
-                                    .small()
-                                    .selected(selected)
-                                    .outline()
-                                    .on_click(move |_, window, cx| {
-                                        let key_val = ent
-                                            .read(cx)
-                                            .engine
-                                            .creds
-                                            .get_stt_key(pid)
-                                            .unwrap_or_default();
-                                        stt_key.update(cx, |inp, cx| {
-                                            inp.set_value(&key_val, window, cx)
-                                        });
-                                        if pid == "custom-whisper" {
-                                            let (url, mdl) = {
-                                                let cfg = &ent.read(cx).config;
-                                                (
-                                                    cfg.custom_whisper_base_url.clone(),
-                                                    cfg.custom_whisper_model.clone(),
-                                                )
-                                            };
-                                            stt_url.update(cx, |inp, cx| {
-                                                inp.set_value(&url, window, cx)
-                                            });
-                                            stt_model.update(cx, |inp, cx| {
-                                                inp.set_value(&mdl, window, cx)
-                                            });
-                                        }
-                                        ent.update(cx, |st, cx| {
-                                            st.config.stt_provider = pid.to_string();
-                                            st.stt_test_status = None;
-                                            st.save_config(cx, Some(window));
-                                            cx.notify();
-                                        });
-                                    })
-                            })),
+                        div().w(px(360.)).min_w(px(240.)).max_w_full().child(
+                            Select::new(&inputs.stt_provider)
+                                .small()
+                                .highlight_matches(true),
+                        ),
                     ),
             ),
         )
@@ -506,48 +605,12 @@ fn render_stt_tab(
                     })
                     .child(muted_label(input_lang_label, theme))
                     .child(
-                        h_flex()
-                            .w_full()
-                            .min_w_0()
-                            .flex_wrap()
-                            .gap_2()
-                            .items_center()
-                            .child(
-                                div().w(px(280.)).flex_shrink_0().child(
-                                    Select::new(&inputs.stt_language)
-                                        .small()
-                                        .highlight_matches(true)
-                                        .search_placeholder(input_lang_search),
-                                ),
-                            )
-                            .children(quick_languages.into_iter().map(|(code, label)| {
-                                let selected = selected_lang_code == code;
-                                let ent = state_entity.clone();
-                                let sel = inputs.stt_language.clone();
-                                let btn_key = if code.is_empty() { "auto" } else { code };
-                                Button::new(eid("stt-lang-quick", btn_key))
-                                    .label(label)
-                                    .small()
-                                    .selected(selected)
-                                    .outline()
-                                    .on_click(move |_, window, cx| {
-                                        let next = if code.is_empty() {
-                                            None
-                                        } else {
-                                            Some(code.to_string())
-                                        };
-                                        let code_str = code.to_string();
-                                        sel.update(cx, |s, cx| {
-                                            s.set_selected_value(&code_str, window, cx);
-                                        });
-                                        ent.update(cx, |st, cx| {
-                                            st.config.stt_language = next;
-                                            st.stt_test_status = None;
-                                            st.save_config(cx, Some(window));
-                                            cx.notify();
-                                        });
-                                    })
-                            })),
+                        div().w(px(320.)).min_w(px(220.)).max_w_full().child(
+                            Select::new(&inputs.stt_language)
+                                .small()
+                                .highlight_matches(true)
+                                .search_placeholder(input_lang_search),
+                        ),
                     )
                     .child(muted_label(input_lang_hint, theme))
                     .when(current != "apple-speech", |el| {
@@ -628,7 +691,6 @@ fn render_llm_tab(
     let ai_polishing = s.i18n.t("modelsPage.aiPolishing");
     let ai_polishing_desc = s.i18n.t("modelsPage.aiPolishingDesc");
     let select_llm = s.i18n.t("modelsPage.selectLlm");
-    let local_suffix = s.i18n.t("modelsPage.localSuffix");
     let base_url_label = s.i18n.t("settings.baseUrl");
     let model_label = s.i18n.t("settings.model");
     let api_key_label = if needs_key {
@@ -685,52 +747,11 @@ fn render_llm_tab(
                             .child(select_llm),
                     )
                     .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap_2()
-                            .children(LLM_PRESETS.iter().map(|preset| {
-                                let selected = current == preset.id;
-                                let ent = state_entity.clone();
-                                let llm_url = inputs.llm_url.clone();
-                                let llm_model = inputs.llm_model.clone();
-                                let llm_key = inputs.llm_key.clone();
-                                let pid = preset.id;
-                                let def_url = preset.default_base_url;
-                                let def_model = preset.default_model;
-                                let label = if preset.is_local {
-                                    format!("{} {}", preset.label, local_suffix)
-                                } else {
-                                    preset.label.to_string()
-                                };
-                                Button::new(eid("llm-preset", pid))
-                                    .label(label)
-                                    .small()
-                                    .selected(selected)
-                                    .outline()
-                                    .on_click(move |_, window, cx| {
-                                        let key_val = ent
-                                            .read(cx)
-                                            .engine
-                                            .creds
-                                            .get_llm_key(pid)
-                                            .unwrap_or_default();
-                                        llm_url
-                                            .update(cx, |i, cx| i.set_value(def_url, window, cx));
-                                        llm_model
-                                            .update(cx, |i, cx| i.set_value(def_model, window, cx));
-                                        llm_key
-                                            .update(cx, |i, cx| i.set_value(&key_val, window, cx));
-                                        ent.update(cx, |st, cx| {
-                                            st.config.llm_provider = pid.to_string();
-                                            st.config.llm_base_url = def_url.to_string();
-                                            st.config.llm_model = def_model.to_string();
-                                            st.llm_test_status = None;
-                                            st.save_config(cx, Some(window));
-                                            cx.notify();
-                                        });
-                                    })
-                            })),
+                        div().w(px(360.)).min_w(px(240.)).max_w_full().child(
+                            Select::new(&inputs.llm_provider)
+                                .small()
+                                .highlight_matches(true),
+                        ),
                     ),
             ),
         )

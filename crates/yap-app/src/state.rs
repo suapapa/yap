@@ -1,8 +1,8 @@
-use gpui_kit::component::{Theme, ThemeMode};
+use gpui_kit::component::{white, Colorize as _, Theme, ThemeMode};
 use gpui_kit::{App, Window};
 use std::sync::Arc;
 use std::time::Instant;
-use yap_core::app_detector::AppMapping;
+use yap_core::app_detector::{list_installed_apps, AppMapping, InstalledApp};
 use yap_core::config::{AppConfig, ThemePreference};
 use yap_core::engine::YapEngine;
 use yap_core::events::{CapsuleAlert, PipelineState, VoiceMode};
@@ -18,6 +18,7 @@ pub enum ActiveTab {
     Personalization,
     Dictionary,
     Settings,
+    About,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -66,6 +67,9 @@ pub struct AppState {
     pub dictionary: Vec<String>,
     pub correction_rules: Vec<CorrectionRule>,
     pub app_mappings: Vec<AppMapping>,
+    pub installed_apps: Vec<InstalledApp>,
+    /// Bumped when `installed_apps` is rescanned so the UI can rebuild the picker.
+    pub installed_apps_gen: u64,
 
     // Ask panel
     pub ask_session: AskSession,
@@ -86,6 +90,7 @@ impl AppState {
         let dictionary = engine.list_dictionary();
         let correction_rules = engine.list_correction_rules();
         let app_mappings = engine.list_app_mappings();
+        let installed_apps = list_installed_apps();
         let hotkey_error = engine.hotkey_error();
 
         Self {
@@ -108,6 +113,8 @@ impl AppState {
             dictionary,
             correction_rules,
             app_mappings,
+            installed_apps,
+            installed_apps_gen: 0,
             ask_session: AskSession::default(),
             stt_test_status: None,
             llm_test_status: None,
@@ -124,6 +131,11 @@ impl AppState {
         self.dictionary = self.engine.list_dictionary();
         self.correction_rules = self.engine.list_correction_rules();
         self.app_mappings = self.engine.list_app_mappings();
+    }
+
+    pub fn refresh_installed_apps(&mut self) {
+        self.installed_apps = list_installed_apps();
+        self.installed_apps_gen = self.installed_apps_gen.wrapping_add(1);
     }
 
     pub fn push_audio_level(&mut self, level: f32) {
@@ -147,4 +159,51 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
         ThemePreference::Dark => Theme::change(ThemeMode::Dark, window, cx),
         ThemePreference::System => Theme::sync_system_appearance(window, cx),
     }
+    enhance_button_hover_feedback(cx);
+}
+
+/// Default gpui-kit primary hover is nearly identical to the fill color
+/// (e.g. light: neutral-900 → 800), so solid dark buttons feel inert.
+fn enhance_button_hover_feedback(cx: &mut App) {
+    Theme::update(cx, |theme| {
+        if theme.is_dark() {
+            // Dark gray default/secondary buttons: lift clearly on hover.
+            let button_hover = theme.button.mix(white(), 0.78);
+            let button_active = theme.button.mix(white(), 0.68);
+            theme.button_hover = button_hover;
+            theme.button_active = button_active;
+
+            let secondary_hover = theme.secondary.mix(white(), 0.78);
+            let secondary_active = theme.secondary.mix(white(), 0.68);
+            theme.secondary_hover = secondary_hover;
+            theme.button_secondary_hover = secondary_hover;
+            theme.secondary_active = secondary_active;
+            theme.button_secondary_active = secondary_active;
+
+            // Near-white primary: darken enough to read as interactive.
+            let primary_hover = theme.primary.mix(theme.background, 0.82);
+            let primary_active = theme.primary.mix(theme.background, 0.68);
+            theme.primary_hover = primary_hover;
+            theme.button_primary_hover = primary_hover;
+            theme.primary_active = primary_active;
+            theme.button_primary_active = primary_active;
+
+            // Ghost hover uses accent (already darkened further at 50% opacity).
+            theme.accent = theme.accent.mix(white(), 0.82);
+        } else {
+            // Near-black primary: lighten well past neutral-800 so hover is obvious.
+            // Leave primary_active alone (stock is already darker than idle).
+            let primary_hover = theme.primary.mix(white(), 0.68);
+            theme.primary_hover = primary_hover;
+            theme.button_primary_hover = primary_hover;
+
+            // Stock light theme sets secondary.hover == secondary (no feedback).
+            let secondary_hover = theme.secondary.mix(theme.foreground, 0.9);
+            let secondary_active = theme.secondary.mix(theme.foreground, 0.82);
+            theme.secondary_hover = secondary_hover;
+            theme.button_secondary_hover = secondary_hover;
+            theme.secondary_active = secondary_active;
+            theme.button_secondary_active = secondary_active;
+        }
+    });
 }

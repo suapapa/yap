@@ -1,7 +1,9 @@
+mod assets;
 mod state;
 mod tray;
 mod views;
 
+use crate::assets::YapAssets;
 use crate::state::{apply_theme, AppState};
 use crate::tray::{init_tray, TrayAction};
 use crate::views::ask_panel::AskPanelView;
@@ -33,7 +35,7 @@ actions!(yap, [Quit, CancelActive]);
 
 fn main() {
     if std::env::args().any(|a| a == "--version" || a == "-V") {
-        println!("yap {}", env!("CARGO_PKG_VERSION"));
+        println!("yap {}", env!("YAP_GIT_VERSION"));
         return;
     }
 
@@ -44,7 +46,7 @@ fn main() {
     let engine = YapEngine::initialize().expect("Failed to initialize YapEngine");
 
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(YapAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
 

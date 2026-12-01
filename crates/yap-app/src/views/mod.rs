@@ -1,3 +1,4 @@
+pub mod about;
 pub mod ask_panel;
 pub mod capsule;
 pub mod dictionary;

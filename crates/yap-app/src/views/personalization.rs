@@ -1,25 +1,121 @@
 use crate::state::AppState;
-use crate::views::ui::{card_box, eid, muted_label};
+use crate::views::ui::{
+    card_box, choice_item, choice_select, choice_select_row, eid, muted_label, new_choice_select,
+    sync_choice_select, ChoiceItem,
+};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::select::{SearchableVec, SelectState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Selectable as _, Sizable as _};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use std::collections::HashSet;
-use yap_core::app_detector::{AppMapping, ContextFamily};
+use std::collections::{BTreeMap, HashSet};
+use yap_core::app_detector::{AppMapping, ContextFamily, InstalledApp};
 use yap_core::config::PolishStyle;
 use yap_scenes::scenes::{
     import_custom_scenes_json, serialize_custom_scenes, CustomScene, BUILTIN_SCENES,
 };
 
+pub fn polish_style_id(style: PolishStyle) -> &'static str {
+    style.as_str()
+}
+
+pub fn parse_polish_style(id: &str) -> Option<PolishStyle> {
+    match id {
+        "off" => Some(PolishStyle::Off),
+        "minimal" => Some(PolishStyle::Minimal),
+        "clean" => Some(PolishStyle::Clean),
+        "structured" => Some(PolishStyle::Structured),
+        "professional" => Some(PolishStyle::Professional),
+        "custom" => Some(PolishStyle::Custom),
+        _ => None,
+    }
+}
+
+pub fn build_polish_style_items(state_entity: &Entity<AppState>, cx: &App) -> Vec<ChoiceItem> {
+    let s = state_entity.read(cx);
+    [
+        (PolishStyle::Off, s.i18n.t("home.shortcutOff")),
+        (
+            PolishStyle::Minimal,
+            s.i18n.t("settings.polishStyleMinimal"),
+        ),
+        (PolishStyle::Clean, s.i18n.t("settings.polishStyleClean")),
+        (
+            PolishStyle::Structured,
+            s.i18n.t("settings.polishStyleStructured"),
+        ),
+        (
+            PolishStyle::Professional,
+            s.i18n.t("settings.polishStyleProfessional"),
+        ),
+        (PolishStyle::Custom, s.i18n.t("personalization.styleCustom")),
+    ]
+    .into_iter()
+    .map(|(style, label)| choice_item(style.as_str(), label))
+    .collect()
+}
+
+pub fn build_scene_items(state_entity: &Entity<AppState>, cx: &App) -> Vec<ChoiceItem> {
+    let custom = state_entity
+        .read(cx)
+        .config
+        .personalization
+        .custom_scenes
+        .clone();
+    let mut items: Vec<ChoiceItem> = BUILTIN_SCENES
+        .iter()
+        .map(|sc| {
+            let label = sc.id.trim_start_matches("builtin_").replace('_', " ");
+            choice_item(sc.id, label)
+        })
+        .collect();
+    items.extend(custom.into_iter().map(|sc| choice_item(sc.id, sc.name)));
+    items
+}
+
+fn family_label(family: ContextFamily, i18n: &yap_scenes::i18n::I18n) -> String {
+    let key = format!("personalization.family.{}", family.as_str());
+    let translated = i18n.t(&key);
+    if translated == key {
+        family.display_name().to_string()
+    } else {
+        translated
+    }
+}
+
+pub fn build_family_items(state_entity: &Entity<AppState>, cx: &App) -> Vec<ChoiceItem> {
+    let i18n = &state_entity.read(cx).i18n;
+    ContextFamily::ALL
+        .iter()
+        .copied()
+        .map(|family| choice_item(family.as_str(), family_label(family, i18n)))
+        .collect()
+}
+
+pub fn build_installed_app_items(apps: &[InstalledApp], empty_label: &str) -> Vec<ChoiceItem> {
+    let mut items = vec![choice_item("", empty_label)];
+    items.extend(apps.iter().map(|app| {
+        let title = if app.display_name.is_empty() {
+            app.bundle_id.clone()
+        } else {
+            format!("{} ({})", app.display_name, app.bundle_id)
+        };
+        choice_item(app.bundle_id.clone(), title)
+    }));
+    items
+}
+
 pub struct PersonalizationInputs {
     pub personal_prompt: Entity<InputState>,
+    pub polish_style: Entity<SelectState<SearchableVec<ChoiceItem>>>,
+    pub active_scene: Entity<SelectState<SearchableVec<ChoiceItem>>>,
     pub new_scene_name: Entity<InputState>,
     pub new_scene_prompt: Entity<InputState>,
-    pub app_id: Entity<InputState>,
-    pub app_name: Entity<InputState>,
+    pub mapping_app: Entity<SelectState<SearchableVec<ChoiceItem>>>,
+    pub mapping_family: Entity<SelectState<SearchableVec<ChoiceItem>>>,
 }
 
 impl PersonalizationInputs {
@@ -29,8 +125,10 @@ impl PersonalizationInputs {
             placeholder_prompt,
             scene_name,
             scene_prompt,
-            placeholder_app_id,
-            placeholder_app_name,
+            polish_style,
+            active_scene_id,
+            select_app_label,
+            installed_apps,
         ) = {
             let s = state_entity.read(cx);
             (
@@ -38,8 +136,10 @@ impl PersonalizationInputs {
                 s.i18n.t("personalization.placeholderPrompt"),
                 s.i18n.t("scenes.sceneName"),
                 s.i18n.t("personalization.placeholderScenePrompt"),
-                s.i18n.t("personalization.placeholderAppId"),
-                s.i18n.t("personalization.placeholderAppName"),
+                s.config.personalization.polish_style,
+                s.config.personalization.active_scene_id.clone(),
+                s.i18n.t("personalization.selectApp"),
+                s.installed_apps.clone(),
             )
         };
         let personal_prompt = cx.new(|cx| {
@@ -47,16 +147,111 @@ impl PersonalizationInputs {
                 .placeholder(placeholder_prompt)
                 .default_value(&default_personal)
         });
+        let polish_style = new_choice_select(
+            build_polish_style_items(state_entity, cx),
+            polish_style_id(polish_style),
+            false,
+            window,
+            cx,
+        );
+        let active_scene = new_choice_select(
+            build_scene_items(state_entity, cx),
+            &active_scene_id,
+            true,
+            window,
+            cx,
+        );
         let new_scene_name = cx.new(|cx| InputState::new(window, cx).placeholder(scene_name));
         let new_scene_prompt = cx.new(|cx| InputState::new(window, cx).placeholder(scene_prompt));
-        let app_id = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder_app_id));
-        let app_name = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder_app_name));
+        let mapping_app = new_choice_select(
+            build_installed_app_items(&installed_apps, &select_app_label),
+            "",
+            true,
+            window,
+            cx,
+        );
+        let mapping_family = new_choice_select(
+            build_family_items(state_entity, cx),
+            ContextFamily::WorkChat.as_str(),
+            false,
+            window,
+            cx,
+        );
         Self {
             personal_prompt,
+            polish_style,
+            active_scene,
             new_scene_name,
             new_scene_prompt,
-            app_id,
-            app_name,
+            mapping_app,
+            mapping_family,
+        }
+    }
+
+    pub fn sync_from_config(
+        &self,
+        state_entity: &Entity<AppState>,
+        force_labels: bool,
+        refresh_apps: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let (style, scene_id, select_app_label, installed_apps) = {
+            let s = state_entity.read(cx);
+            (
+                s.config.personalization.polish_style,
+                s.config.personalization.active_scene_id.clone(),
+                s.i18n.t("personalization.selectApp"),
+                s.installed_apps.clone(),
+            )
+        };
+        sync_choice_select(
+            &self.polish_style,
+            force_labels.then(|| build_polish_style_items(state_entity, cx)),
+            polish_style_id(style),
+            window,
+            cx,
+        );
+        // Scene list can change via import/add/delete, so always rebuild items.
+        sync_choice_select(
+            &self.active_scene,
+            Some(build_scene_items(state_entity, cx)),
+            &scene_id,
+            window,
+            cx,
+        );
+        let selected_family = self
+            .mapping_family
+            .read(cx)
+            .selected_value()
+            .cloned()
+            .unwrap_or_else(|| ContextFamily::WorkChat.as_str().to_string());
+        let selected_app = self
+            .mapping_app
+            .read(cx)
+            .selected_value()
+            .cloned()
+            .unwrap_or_default();
+        if force_labels {
+            sync_choice_select(
+                &self.mapping_family,
+                Some(build_family_items(state_entity, cx)),
+                &selected_family,
+                window,
+                cx,
+            );
+        }
+        if force_labels || refresh_apps {
+            sync_choice_select(
+                &self.mapping_app,
+                Some(build_installed_app_items(
+                    &installed_apps,
+                    &select_app_label,
+                )),
+                &selected_app,
+                window,
+                cx,
+            );
         }
     }
 }
@@ -68,7 +263,6 @@ pub fn render_personalization(
 ) -> impl IntoElement {
     let theme = cx.theme().clone();
     let (
-        style,
         active_scene_id,
         custom_scenes,
         context_enabled,
@@ -80,15 +274,22 @@ pub fn render_personalization(
         save_instructions,
         test_preview,
         active_scene_label,
+        select_scene_label,
         import_label,
         export_label,
         my_scenes,
         add_scene,
         delete_label,
         context_label,
-        map_work_chat,
+        context_hint,
+        mapping_family_label,
+        add_mapping_label,
+        refresh_apps_label,
+        mapping_multi_hint,
+        no_mappings_label,
         remove_label,
-        styles,
+        family_labels,
+        installed_apps,
     ) = {
         let s = state_entity.read(cx);
         let active_scene_id = s.config.personalization.active_scene_id.clone();
@@ -111,8 +312,12 @@ pub fn render_personalization(
                 .t_args("personalization.previewPrefix", &[("text", txt)])),
             Err(err) => Err(err.clone()),
         });
+        let family_labels: BTreeMap<ContextFamily, String> = ContextFamily::ALL
+            .iter()
+            .copied()
+            .map(|family| (family, family_label(family, &s.i18n)))
+            .collect();
         (
-            s.config.personalization.polish_style,
             active_scene_id,
             custom_scenes,
             s.config.personalization.context_adaptation_enabled,
@@ -125,33 +330,29 @@ pub fn render_personalization(
             s.i18n.t("personalization.testPreview"),
             s.i18n
                 .t_args("scenes.activeScene", &[("name", &active_name)]),
+            s.i18n.t("scenes.selectScene"),
             s.i18n.t("scenes.import"),
             s.i18n.t("scenes.export"),
             s.i18n.t("scenes.myScenes"),
             s.i18n.t("personalization.addScene"),
             s.i18n.t("dictionary.delete"),
             s.i18n.t("settings.contextAdaptation"),
-            s.i18n.t("personalization.mapWorkChat"),
+            s.i18n.t("settings.contextAdaptationHint"),
+            s.i18n.t("settings.mappingFamily"),
+            s.i18n.t("personalization.addMapping"),
+            s.i18n.t("personalization.refreshApps"),
+            s.i18n.t("personalization.mappingMultiHint"),
+            s.i18n.t("settings.mappingNoMappings"),
             s.i18n.t("translationTargets.remove"),
-            [
-                (PolishStyle::Off, s.i18n.t("home.shortcutOff")),
-                (
-                    PolishStyle::Minimal,
-                    s.i18n.t("settings.polishStyleMinimal"),
-                ),
-                (PolishStyle::Clean, s.i18n.t("settings.polishStyleClean")),
-                (
-                    PolishStyle::Structured,
-                    s.i18n.t("settings.polishStyleStructured"),
-                ),
-                (
-                    PolishStyle::Professional,
-                    s.i18n.t("settings.polishStyleProfessional"),
-                ),
-                (PolishStyle::Custom, s.i18n.t("personalization.styleCustom")),
-            ],
+            family_labels,
+            s.installed_apps.clone(),
         )
     };
+
+    let mut grouped: BTreeMap<ContextFamily, Vec<AppMapping>> = BTreeMap::new();
+    for mapping in mappings {
+        grouped.entry(mapping.family).or_default().push(mapping);
+    }
 
     v_flex()
         .gap_5()
@@ -167,30 +368,14 @@ pub fn render_personalization(
             card_box(&theme).child(
                 v_flex()
                     .gap_3()
-                    .child(
+                    .child(choice_select_row(
                         div()
                             .text_sm()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme.foreground)
                             .child(polish_style_label),
-                    )
-                    .child(h_flex().gap_2().flex_wrap().children(styles.into_iter().map(
-                        |(st_val, label)| {
-                            let ent = state_entity.clone();
-                            Button::new(eid("style-btn", st_val.as_str()))
-                                .label(label)
-                                .small()
-                                .selected(style == st_val)
-                                .outline()
-                                .on_click(move |_, window, cx| {
-                                    ent.update(cx, |st, cx| {
-                                        st.config.personalization.polish_style = st_val;
-                                        st.save_config(cx, Some(window));
-                                        cx.notify();
-                                    });
-                                })
-                        },
-                    )))
+                        &inputs.polish_style,
+                    ))
                     .child(muted_label(personal_instructions, &theme))
                     .child(Input::new(&inputs.personal_prompt))
                     .child(
@@ -323,35 +508,17 @@ pub fn render_personalization(
                                     }),
                             ),
                     )
-                    .child(
-                        h_flex().gap_2().flex_wrap().children(BUILTIN_SCENES.iter().map(|sc| {
-                            let selected = active_scene_id == sc.id;
-                            let ent = state_entity.clone();
-                            let sid = sc.id;
-                            let label = sid.trim_start_matches("builtin_").replace('_', " ");
-                            Button::new(eid("scene-bi", sid))
-                                .label(label)
-                                .small()
-                                .selected(selected)
-                                .outline()
-                                .on_click(move |_, window, cx| {
-                                    ent.update(cx, |st, cx| {
-                                        st.config.personalization.active_scene_id = sid.to_string();
-                                        st.save_config(cx, Some(window));
-                                        cx.notify();
-                                    });
-                                })
-                        })),
-                    )
+                    .child(choice_select_row(
+                        muted_label(select_scene_label, &theme),
+                        &inputs.active_scene,
+                    ))
                     .when(!custom_scenes.is_empty(), |el| {
                         el.child(muted_label(my_scenes, &theme)).child(
                             v_flex().gap_2().children(custom_scenes.into_iter().map(|cs| {
-                                let selected = active_scene_id == cs.id;
-                                let cid = cs.id.clone();
                                 let cid_del = cs.id.clone();
-                                let ent1 = state_entity.clone();
-                                let ent2 = state_entity.clone();
+                                let ent = state_entity.clone();
                                 let delete_label = delete_label.clone();
+                                let is_active = active_scene_id == cs.id;
                                 h_flex()
                                     .w_full()
                                     .min_w_0()
@@ -370,19 +537,16 @@ pub fn render_personalization(
                                             .gap_2()
                                             .items_center()
                                             .child(
-                                                Button::new(eid("sel-cs", &cid))
-                                                    .label(cs.name)
-                                                    .small()
-                                                    .selected(selected)
-                                                    .ghost()
+                                                div()
+                                                    .text_sm()
+                                                    .font_weight(if is_active {
+                                                        FontWeight::SEMIBOLD
+                                                    } else {
+                                                        FontWeight::NORMAL
+                                                    })
+                                                    .text_color(theme.foreground)
                                                     .flex_shrink_0()
-                                                    .on_click(move |_, window, cx| {
-                                                        ent1.update(cx, |st, cx| {
-                                                            st.config.personalization.active_scene_id = cid.clone();
-                                                            st.save_config(cx, Some(window));
-                                                            cx.notify();
-                                                        });
-                                                    }),
+                                                    .child(cs.name),
                                             )
                                             .child(
                                                 muted_label(cs.prompt_template, &theme)
@@ -397,8 +561,11 @@ pub fn render_personalization(
                                             .ghost()
                                             .flex_shrink_0()
                                             .on_click(move |_, window, cx| {
-                                                ent2.update(cx, |st, cx| {
-                                                    st.config.personalization.custom_scenes.retain(|x| x.id != cid_del);
+                                                ent.update(cx, |st, cx| {
+                                                    st.config
+                                                        .personalization
+                                                        .custom_scenes
+                                                        .retain(|x| x.id != cid_del);
                                                     st.save_config(cx, Some(window));
                                                     cx.notify();
                                                 });
@@ -476,72 +643,161 @@ pub fn render_personalization(
                                     })
                             }),
                     )
+                    .child(muted_label(context_hint, &theme))
+                    .child(muted_label(mapping_multi_hint, &theme))
                     .child(
                         h_flex()
                             .gap_2()
-                            .child(div().flex_1().child(Input::new(&inputs.app_id)))
-                            .child(div().w(px(160.)).child(Input::new(&inputs.app_name)))
+                            .flex_wrap()
+                            .items_center()
+                            .child(
+                                div()
+                                    .w(px(320.))
+                                    .min_w(px(220.))
+                                    .child(choice_select(&inputs.mapping_app)),
+                            )
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .items_center()
+                                    .child(muted_label(mapping_family_label, &theme))
+                                    .child(
+                                        div()
+                                            .w(px(200.))
+                                            .child(choice_select(&inputs.mapping_family)),
+                                    ),
+                            )
                             .child({
                                 let ent = state_entity.clone();
-                                let id_i = inputs.app_id.clone();
-                                let nm_i = inputs.app_name.clone();
+                                let app_sel = inputs.mapping_app.clone();
+                                let family_sel = inputs.mapping_family.clone();
+                                let apps = installed_apps;
                                 Button::new("add-app-mapping")
-                                    .label(map_work_chat)
+                                    .label(add_mapping_label)
                                     .small()
-                                    .outline()
+                                    .primary()
                                     .on_click(move |_, window, cx| {
-                                        let id = id_i.read(cx).value().trim().to_string();
-                                        let name = nm_i.read(cx).value().trim().to_string();
-                                        if id.is_empty() {
+                                        let Some(bundle_id) = app_sel
+                                            .read(cx)
+                                            .selected_value()
+                                            .cloned()
+                                            .filter(|id| !id.is_empty())
+                                        else {
                                             return;
-                                        }
+                                        };
+                                        let family = family_sel
+                                            .read(cx)
+                                            .selected_value()
+                                            .map(|id| ContextFamily::from_db(id.as_str()))
+                                            .unwrap_or(ContextFamily::WorkChat);
+                                        let display_name = apps
+                                            .iter()
+                                            .find(|app| app.bundle_id == bundle_id)
+                                            .map(|app| {
+                                                if app.display_name.is_empty() {
+                                                    app.bundle_id.clone()
+                                                } else {
+                                                    app.display_name.clone()
+                                                }
+                                            })
+                                            .unwrap_or_else(|| bundle_id.clone());
                                         ent.update(cx, |st, cx| {
                                             let _ = st.engine.db.upsert_app_mapping(&AppMapping {
-                                                app_identifier: id.clone(),
-                                                display_name: if name.is_empty() { id } else { name },
-                                                family: ContextFamily::WorkChat,
+                                                app_identifier: bundle_id,
+                                                display_name,
+                                                family,
                                                 custom_scene_id: None,
                                             });
                                             st.refresh_data();
                                             cx.notify();
                                         });
-                                        id_i.update(cx, |i, cx| i.set_value("", window, cx));
-                                        nm_i.update(cx, |i, cx| i.set_value("", window, cx));
+                                        sync_choice_select(&app_sel, None, "", window, cx);
                                     })
-                            }),
-                    )
-                    .children(mappings.into_iter().map(|m| {
-                        let ent = state_entity.clone();
-                        let id = m.app_identifier.clone();
-                        let remove_label = remove_label.clone();
-                        h_flex()
-                            .justify_between()
-                            .items_center()
-                            .p_2()
-                            .rounded_md()
-                            .bg(theme.background)
-                            .border_1()
-                            .border_color(theme.border)
-                            .child(
-                                h_flex()
-                                    .gap_2()
-                                    .items_center()
-                                    .child(div().text_sm().text_color(theme.foreground).child(m.display_name))
-                                    .child(Tag::secondary().child(m.family.display_name())),
-                            )
-                            .child(
-                                Button::new(eid("del-map", &id))
-                                    .label(remove_label)
+                            })
+                            .child({
+                                let ent = state_entity.clone();
+                                Button::new("refresh-installed-apps")
+                                    .label(refresh_apps_label)
                                     .small()
                                     .ghost()
                                     .on_click(move |_, _, cx| {
                                         ent.update(cx, |st, cx| {
-                                            let _ = st.engine.db.delete_app_mapping(&id);
-                                            st.refresh_data();
+                                            st.refresh_installed_apps();
                                             cx.notify();
                                         });
-                                    }),
+                                    })
+                            }),
+                    )
+                    .when(grouped.is_empty(), |el| {
+                        el.child(muted_label(no_mappings_label, &theme))
+                    })
+                    .children(grouped.into_iter().map(|(family, apps)| {
+                        let family_title = family_labels
+                            .get(&family)
+                            .cloned()
+                            .unwrap_or_else(|| family.display_name().to_string());
+                        let remove_label = remove_label.clone();
+                        let ent = state_entity.clone();
+                        let theme = theme.clone();
+                        v_flex()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(theme.muted_foreground)
+                                    .child(format!(
+                                        "{family_title} ({})",
+                                        apps.len()
+                                    )),
                             )
+                            .children(apps.into_iter().map({
+                                let theme = theme.clone();
+                                move |m| {
+                                    let ent = ent.clone();
+                                    let id = m.app_identifier.clone();
+                                    let remove_label = remove_label.clone();
+                                    let theme = theme.clone();
+                                    h_flex()
+                                        .justify_between()
+                                        .items_center()
+                                        .p_2()
+                                        .rounded_md()
+                                        .bg(theme.background)
+                                        .border_1()
+                                        .border_color(theme.border)
+                                        .child(
+                                            h_flex()
+                                                .gap_2()
+                                                .items_center()
+                                                .min_w_0()
+                                                .child(
+                                                    div()
+                                                        .text_sm()
+                                                        .text_color(theme.foreground)
+                                                        .child(m.display_name),
+                                                )
+                                                .child(
+                                                    muted_label(m.app_identifier, &theme)
+                                                        .min_w_0(),
+                                                ),
+                                        )
+                                        .child(
+                                            Button::new(eid("del-map", &id))
+                                                .label(remove_label)
+                                                .small()
+                                                .ghost()
+                                                .on_click(move |_, _, cx| {
+                                                    ent.update(cx, |st, cx| {
+                                                        let _ =
+                                                            st.engine.db.delete_app_mapping(&id);
+                                                        st.refresh_data();
+                                                        cx.notify();
+                                                    });
+                                                }),
+                                        )
+                                }
+                            }))
                     })),
             ),
         )
