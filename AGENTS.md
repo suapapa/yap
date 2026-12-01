@@ -22,6 +22,8 @@ yap/
 │   ├── yap-scenes/             # Pure logic: built-in/custom scenes, shortcut rules, keycap labels, heatmap, waveform, ko/en i18n
 │   ├── yap-core/               # Engine: Tokio runtime, config, SQLite, Keychain, cpal audio, STT/LLM, CGEventTap, CGEvent output
 │   └── yap-app/                # Binary `yap`: GPUI + gpui-kit 0.12.0 Main Window, Floating Capsule, Ask Panel, macOS Tray
+├── .github/workflows/release.yml # Tag `v*` → signed DMG release + homebrew-tools cask bump
+├── scripts/update-homebrew-cask.sh
 ├── docs/                       # Subsystem guides for agents & developers (see index below)
 └── rust/                       # Historical OpenTypeless->Yap port records (ADRs, glossary, research, scenes-rs verification unit)
 ```

@@ -32,6 +32,21 @@ macOS용 **로컬 우선(local-first) 음성 → 텍스트** 데스크톱 앱입
 
 권한은 필요할 때만 요청합니다. 마이크·음성 인식·접근성·입력 모니터링이 없어도 앱이 죽지 않고, 가능하면 클립보드 등으로 우회합니다.
 
+## 설치 (Homebrew)
+
+```sh
+brew tap suapapa/tools
+brew install --cask yap
+```
+
+업데이트:
+
+```sh
+brew upgrade --cask yap
+```
+
+`v*` 태그를 push하면 GitHub Actions가 DMG를 빌드·공증하고 [`suapapa/homebrew-tools`](https://github.com/suapapa/homebrew-tools)의 `Casks/yap.rb`를 갱신합니다.
+
 ## 빠르게 실행
 
 ```sh

@@ -70,6 +70,23 @@ make release NOTARY_ISSUER=<issuer-uuid>
 
 Customizable `Makefile` variables: `SIGN_IDENTITY`, `KEYS_DIR`, `CERT_P12`, `CERT_CER`, `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER`, `NOTARY_PROFILE`, `INSTALL_DIR`, `DIST_DIR`.
 
+### GitHub Release & Homebrew tap
+
+Tag push (`v*`) or manual `release` workflow:
+
+1. Build/sign/notarize on `macos-14` (arm64) and `macos-13` (x86_64)
+2. Publish DMG/ZIP assets to the GitHub Release with `gh`
+3. Update [`suapapa/homebrew-tools`](https://github.com/suapapa/homebrew-tools) `Casks/yap.rb` via `scripts/update-homebrew-cask.sh`
+
+Install:
+
+```sh
+brew tap suapapa/tools
+brew install --cask yap
+```
+
+Required repo secrets (same set as `suapapa/gox`): `MACOS_SIGN_P12`, `MACOS_SIGN_P12_PASSWORD`, `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER_ID`, `HOMEBREW_TAP_GITHUB_TOKEN`.
+
 ---
 
 ## Local Model Servers for Manual QA
