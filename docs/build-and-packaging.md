@@ -91,6 +91,8 @@ brew install --cask yap
 
 Required repo secrets (same set as `suapapa/gox`): `MACOS_SIGN_P12`, `MACOS_SIGN_P12_PASSWORD`, `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER_ID`, `HOMEBREW_TAP_GITHUB_TOKEN`.
 
+`HOMEBREW_TAP_GITHUB_TOKEN` must be a PAT (or fine-grained token) with **contents: write** on `suapapa/homebrew-tools`. The default `GITHUB_TOKEN` cannot push to another repository; the cask script clones/pushes that tap with an authenticated HTTPS URL.
+
 ---
 
 ## Local Model Servers for Manual QA

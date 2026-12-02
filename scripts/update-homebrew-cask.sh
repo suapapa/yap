@@ -5,8 +5,8 @@
 #   ./scripts/update-homebrew-cask.sh <version> <arm64-dmg> [x86_64-dmg]
 #
 # Requires:
-#   - gh authenticated with write access to suapapa/homebrew-tools
-#   - GH_TOKEN / HOMEBREW_TAP_GITHUB_TOKEN when running in CI
+#   - GH_TOKEN or HOMEBREW_TAP_GITHUB_TOKEN with write access to suapapa/homebrew-tools
+#     (default GITHUB_TOKEN cannot push to another repository)
 set -euo pipefail
 
 if [ "${1:-}" = "" ] || [ "${2:-}" = "" ]; then
@@ -17,6 +17,19 @@ fi
 VERSION="${1#v}"
 ARM_DMG="$2"
 INTEL_DMG="${3:-}"
+TAP_REPO="suapapa/homebrew-tools"
+
+# Prefer an explicit tap token. An empty GH_TOKEN env (common when a missing
+# Actions secret expands to "") would otherwise block gh from falling back.
+if [ -n "${HOMEBREW_TAP_GITHUB_TOKEN:-}" ]; then
+  GH_TOKEN="$HOMEBREW_TAP_GITHUB_TOKEN"
+fi
+export GH_TOKEN="${GH_TOKEN:-}"
+
+if [ -z "$GH_TOKEN" ]; then
+  echo "GH_TOKEN or HOMEBREW_TAP_GITHUB_TOKEN is required to update ${TAP_REPO}" >&2
+  exit 1
+fi
 
 if [ ! -f "$ARM_DMG" ]; then
   echo "arm64 DMG not found: $ARM_DMG" >&2
@@ -38,7 +51,14 @@ cleanup() { rm -rf "$WORKDIR"; }
 trap cleanup EXIT
 
 TAP_DIR="$WORKDIR/homebrew-tools"
-gh repo clone suapapa/homebrew-tools "$TAP_DIR" -- --depth 1
+# Clone/push with an authenticated HTTPS URL. `gh repo clone` can succeed while
+# leaving a credential-less origin, and `git push` then fails in CI with:
+#   fatal: could not read Username for 'https://github.com': Device not configured
+git clone --depth 1 \
+  "https://x-access-token:${GH_TOKEN}@github.com/${TAP_REPO}.git" \
+  "$TAP_DIR"
+# Keep the stored remote credential-free so the token is not written to .git/config.
+git -C "$TAP_DIR" remote set-url origin "https://github.com/${TAP_REPO}.git"
 mkdir -p "$TAP_DIR/Casks"
 
 if [ -n "$INTEL_SHA" ]; then
@@ -109,5 +129,8 @@ if git -C "$TAP_DIR" diff --cached --quiet; then
 fi
 
 git -C "$TAP_DIR" commit -m "Brew cask update for yap version v${VERSION}"
-git -C "$TAP_DIR" push origin HEAD:main
-echo "Updated suapapa/homebrew-tools Casks/yap.rb to v${VERSION}"
+# Pass credentials only on the push URL (not via interactive prompt / empty helper).
+git -C "$TAP_DIR" push \
+  "https://x-access-token:${GH_TOKEN}@github.com/${TAP_REPO}.git" \
+  HEAD:main
+echo "Updated ${TAP_REPO} Casks/yap.rb to v${VERSION}"

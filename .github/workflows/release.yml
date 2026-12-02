@@ -191,10 +191,15 @@ jobs:
 
       - name: Update suapapa/homebrew-tools cask
         env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+          # PAT with contents:write on suapapa/homebrew-tools (not GITHUB_TOKEN).
+          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
           VERSION: ${{ steps.meta.outputs.version }}
           ARM_DMG: ${{ steps.assets.outputs.arm_dmg }}
           INTEL_DMG: ${{ steps.assets.outputs.intel_dmg }}
         run: |
           set -euo pipefail
+          if [ -z "${HOMEBREW_TAP_GITHUB_TOKEN}" ]; then
+            echo "Missing secret HOMEBREW_TAP_GITHUB_TOKEN (needs write access to suapapa/homebrew-tools)" >&2
+            exit 1
+          fi
           ./scripts/update-homebrew-cask.sh "$VERSION" "$ARM_DMG" ${INTEL_DMG:+"$INTEL_DMG"}
