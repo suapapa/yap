@@ -46,6 +46,15 @@ impl Render for CapsuleView {
         };
 
         let ent_cancel = self.state.clone();
+        let listening = pstate == PipelineState::Recording;
+        let (icon_path, icon_id) = if listening {
+            (
+                "images/app-icon-listening.svg",
+                "capsule-app-icon-listening",
+            )
+        } else {
+            ("images/app-icon.svg", "capsule-app-icon")
+        };
 
         div()
             .size_full()
@@ -70,13 +79,13 @@ impl Render for CapsuleView {
                         h_flex()
                             .gap_2()
                             .items_center()
-                            .child(div().w(px(8.)).h(px(8.)).rounded_full().bg(
-                                if pstate == PipelineState::Recording {
-                                    theme.danger
-                                } else {
-                                    theme.primary
-                                },
-                            ))
+                            .child(
+                                img(icon_path)
+                                    .id(icon_id)
+                                    .w(px(18.))
+                                    .h(px(18.))
+                                    .rounded(px(4.)),
+                            )
                             .when(mode == VoiceMode::Translate, |el| {
                                 el.child(Tag::primary().child(target_lang))
                             })
