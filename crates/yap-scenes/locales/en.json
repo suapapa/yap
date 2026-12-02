@@ -747,7 +747,9 @@
     "muteBackgroundAudio": "Mute other audio while dictating",
     "aboutPage": {
       "description": "Local-first speech-to-text for macOS",
+      "fullName": "YAP - Your Audio Prompt",
       "version": "Version",
+      "copyright": "Homin Lee <i@homin.dev>",
       "checkUpdates": "Check for updates",
       "privacy": "Privacy policy",
       "terms": "Terms of service",

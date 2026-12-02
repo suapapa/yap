@@ -747,7 +747,9 @@
     "muteBackgroundAudio": "받아쓰기 중 다른 오디오 음소거",
     "aboutPage": {
       "description": "macOS용 로컬 우선 음성 → 텍스트 앱",
+      "fullName": "YAP - Your Audio Prompt",
       "version": "버전",
+      "copyright": "Homin Lee <i@homin.dev>",
       "checkUpdates": "업데이트 확인",
       "privacy": "개인정보 처리방침",
       "terms": "서비스 약관",
