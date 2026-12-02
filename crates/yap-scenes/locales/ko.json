@@ -942,6 +942,44 @@
         "description": "받아쓰기 내용을 목표, 요구 사항 및 미해결 질문으로 정리합니다."
       }
     },
+    "system": {
+      "email": {
+        "name": "이메일 형식",
+        "description": "음성 메모를 인사말과 가벼운 맺음말이 있는 간결한 이메일 본문으로 정리합니다."
+      },
+      "work_chat": {
+        "name": "업무 채팅",
+        "description": "업무 채팅을 인사말·맺음말 없이 짧고 캐주얼하게 유지합니다."
+      },
+      "personal_chat": {
+        "name": "개인 채팅",
+        "description": "짧은 메시지 리듬과 캐주얼한 말투를 유지하고 비즈니스 문체로 바꾸지 않습니다."
+      },
+      "document": {
+        "name": "문서 노트",
+        "description": "문단으로 정리하고, 구조가 말해진 경우 짧은 제목이나 불릿을 사용합니다."
+      },
+      "project_management": {
+        "name": "프로젝트 업데이트",
+        "description": "진행·블로커·다음 단계가 말해진 경우 간결한 업데이트로 정리합니다."
+      },
+      "developer_collaboration": {
+        "name": "엔지니어링 노트",
+        "description": "간결한 엔지니어링 노트로 정리하고 기술 식별자는 그대로 유지합니다."
+      },
+      "prompt_or_code": {
+        "name": "프롬프트 / 코드 요청",
+        "description": "말한 요청을 명확하고 바로 쓸 수 있게 정리하되 코드나 요구사항을 지어내지 않습니다."
+      },
+      "support": {
+        "name": "지원 답변",
+        "description": "공감하는 지원 답변으로 정리하고 정책·환불 등을 임의로 약속하지 않습니다."
+      },
+      "social": {
+        "name": "소셜 게시글",
+        "description": "사용자의 말투를 유지한 짧은 글로 정리하고, 말하지 않은 해시태그·CTA는 넣지 않습니다."
+      }
+    },
     "appWritingModes": "앱별 글쓰기 모드",
     "appWritingModesDesc": "앱 유형마다 기본 글쓰기 모드가 있습니다. 사용자 지정 Scene으로 바꿀 수 있습니다.",
     "appWritingScene": "글쓰기 Scene",

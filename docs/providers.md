@@ -87,8 +87,9 @@ After STT returns `raw_text`, text flows through these deterministic stages befo
 3. **Scene Resolution Priority** (`crates/yap-core/src/personalization.rs`, `resolve_scene_prompt`):
    1. Per-app `AppMapping::custom_scene_id` (from SQLite `app_mappings` matching frontmost app `context.id`).
    2. `family_assignments` matching `context.family` (when `context_adaptation_enabled` is `true`).
-   3. Global `personalization.active_scene_id`.
-   4. Lookup searches `custom_scenes` first, then `BUILTIN_SCENES`, falling back to `BUILTIN_SCENES[0]` (`builtin_clean_dictation`).
+   3. Default `SYSTEM_SCENES` preset for that family (`system_{family}`, when adaptation is on and family ≠ `General`).
+   4. Global `personalization.active_scene_id`.
+   5. Lookup searches `custom_scenes`, then `SYSTEM_SCENES`, then `BUILTIN_SCENES`, falling back to `BUILTIN_SCENES[0]` (`builtin_clean_dictation`).
 4. **Polish Prompt Construction** (`crates/yap-core/src/llm/prompt.rs`, `build_polish_prompts`):
    - System prompt combines: base writing-assistant directive, `style_instruction(polish_style, custom_prompt)`, resolved scene prompt, target app context (`label` + `family`), optional `personal_style_prompt`, up to 120 custom `dictionary` words, translation target directive (when `is_translation()`), and matching `language_variants` entries.
    - User prompt wraps `selected_text` + spoken instruction for `EditSelection` / `TranslateSelection`, or passes `raw_text` directly otherwise.

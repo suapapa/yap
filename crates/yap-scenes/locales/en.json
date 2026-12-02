@@ -942,6 +942,44 @@
         "description": "Shape dictation into goals, requirements, and open questions."
       }
     },
+    "system": {
+      "email": {
+        "name": "Email Format",
+        "description": "Format spoken notes as a concise email body with greeting and light closing when appropriate."
+      },
+      "work_chat": {
+        "name": "Work Chat",
+        "description": "Keep workplace chat casual and concise without greeting or sign-off."
+      },
+      "personal_chat": {
+        "name": "Personal Chat",
+        "description": "Preserve casual short-message voice; do not turn it into business writing."
+      },
+      "document": {
+        "name": "Document Notes",
+        "description": "Use coherent paragraphs, with headings or bullets when structure is spoken."
+      },
+      "project_management": {
+        "name": "Project Update",
+        "description": "Format a compact update with progress, blockers, and next steps when spoken."
+      },
+      "developer_collaboration": {
+        "name": "Engineering Note",
+        "description": "Write a concise engineering note; preserve technical identifiers exactly."
+      },
+      "prompt_or_code": {
+        "name": "Prompt / Code Request",
+        "description": "Make spoken requests explicit and usable without inventing code or requirements."
+      },
+      "support": {
+        "name": "Support Reply",
+        "description": "Write a clear, empathetic support reply without inventing policy claims."
+      },
+      "social": {
+        "name": "Social Post",
+        "description": "Keep the user's voice readable as a short post without unprompted hashtags or CTAs."
+      }
+    },
     "appWritingModes": "App Writing Modes",
     "appWritingModesDesc": "Each app type has a default writing mode. You can switch it to a custom scene.",
     "appWritingScene": "Writing scene",

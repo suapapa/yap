@@ -61,6 +61,94 @@ pub const BUILTIN_SCENES: &[BuiltInScene] = &[
     },
 ];
 
+/// Context-family default writing modes used when context adaptation is enabled.
+pub const SYSTEM_SCENES: &[BuiltInScene] = &[
+    BuiltInScene {
+        id: "system_email",
+        name_key: "scenes.system.email.name",
+        description_key: "scenes.system.email.description",
+        prompt_template: "Email system mode: produce an email body when there is enough content. Use a greeting when the recipient is spoken, concise body paragraphs, and a light closing when appropriate. Do not generate a subject unless explicitly requested.",
+    },
+    BuiltInScene {
+        id: "system_work_chat",
+        name_key: "scenes.system.work_chat.name",
+        description_key: "scenes.system.work_chat.description",
+        prompt_template: "Work chat system mode: keep it casual and concise. Use short sentences or simple line breaks when helpful. No greeting or sign-off.",
+    },
+    BuiltInScene {
+        id: "system_personal_chat",
+        name_key: "scenes.system.personal_chat.name",
+        description_key: "scenes.system.personal_chat.description",
+        prompt_template: "Personal chat system mode: keep the user's casual voice and short-message rhythm; do not turn it into business writing.",
+    },
+    BuiltInScene {
+        id: "system_document",
+        name_key: "scenes.system.document.name",
+        description_key: "scenes.system.document.description",
+        prompt_template: "Document system mode: use coherent paragraphs. Use short headings or bullet points when the spoken structure has sections, takeaways, or multiple items.",
+    },
+    BuiltInScene {
+        id: "system_project_management",
+        name_key: "scenes.system.project_management.name",
+        description_key: "scenes.system.project_management.description",
+        prompt_template: "Project update system mode: format as a compact update with bullets for progress, blockers, and next steps when spoken. Do not invent owners, deadlines, or ticket fields.",
+    },
+    BuiltInScene {
+        id: "system_developer_collaboration",
+        name_key: "scenes.system.developer_collaboration.name",
+        description_key: "scenes.system.developer_collaboration.description",
+        prompt_template: "Engineering note system mode: format as a concise review or engineering note. Use bullets for issue, impact, and suggestion when helpful. Preserve technical identifiers exactly.",
+    },
+    BuiltInScene {
+        id: "system_prompt_or_code",
+        name_key: "scenes.system.prompt_or_code.name",
+        description_key: "scenes.system.prompt_or_code.description",
+        prompt_template: "Prompt/code system mode: make the spoken request explicit and usable. Use compact bullets for goal, constraints, and output shape when implied, but never invent code or unstated requirements.",
+    },
+    BuiltInScene {
+        id: "system_support",
+        name_key: "scenes.system.support.name",
+        description_key: "scenes.system.support.description",
+        prompt_template: "Support reply system mode: write a clear, empathetic reply. Use short paragraphs or numbered steps when next actions are spoken. Do not invent policy, refund, or resolution claims.",
+    },
+    BuiltInScene {
+        id: "system_social",
+        name_key: "scenes.system.social.name",
+        description_key: "scenes.system.social.description",
+        prompt_template: "Social post system mode: keep the user's voice and make it readable as a short post. No hashtags, emoji, or calls to action unless spoken.",
+    },
+];
+
+pub fn system_scene_id_for_family(family: &str) -> Option<&'static str> {
+    let id = match family {
+        "email" => "system_email",
+        "work_chat" => "system_work_chat",
+        "personal_chat" => "system_personal_chat",
+        "document" => "system_document",
+        "project_management" => "system_project_management",
+        "developer_collaboration" => "system_developer_collaboration",
+        "prompt_or_code" => "system_prompt_or_code",
+        "support" => "system_support",
+        "social" => "system_social",
+        _ => return None,
+    };
+    Some(id)
+}
+
+pub fn system_scene_prompt(scene_id: &str) -> Option<&'static str> {
+    SYSTEM_SCENES
+        .iter()
+        .find(|s| s.id == scene_id)
+        .map(|s| s.prompt_template)
+}
+
+pub fn builtin_scene_prompt(scene_id: &str) -> Option<&'static str> {
+    BUILTIN_SCENES
+        .iter()
+        .find(|s| s.id == scene_id)
+        .map(|s| s.prompt_template)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct CustomScene {
@@ -89,21 +177,7 @@ pub struct SceneImportResult {
 }
 
 pub fn is_reserved_scene_id(id: &str) -> bool {
-    const SYSTEM_FAMILIES: [&str; 9] = [
-        "email",
-        "work_chat",
-        "personal_chat",
-        "document",
-        "project_management",
-        "developer_collaboration",
-        "prompt_or_code",
-        "support",
-        "social",
-    ];
-    BUILTIN_SCENES.iter().any(|s| s.id == id)
-        || SYSTEM_FAMILIES
-            .iter()
-            .any(|family| id == format!("system_{family}"))
+    BUILTIN_SCENES.iter().any(|s| s.id == id) || SYSTEM_SCENES.iter().any(|s| s.id == id)
 }
 
 pub fn sanitize_scene_string(value: &str, max_chars: usize) -> String {
@@ -350,5 +424,29 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.contains("Unsupported"));
+    }
+
+    #[test]
+    fn reserved_ids_cover_builtin_and_system_scenes() {
+        assert!(is_reserved_scene_id("builtin_clean_dictation"));
+        assert!(is_reserved_scene_id("system_email"));
+        assert!(is_reserved_scene_id("system_prompt_or_code"));
+        assert!(!is_reserved_scene_id("system_general"));
+        assert!(!is_reserved_scene_id("custom_scene"));
+    }
+
+    #[test]
+    fn system_scene_lookup_matches_family() {
+        assert_eq!(
+            system_scene_id_for_family("work_chat"),
+            Some("system_work_chat")
+        );
+        assert_eq!(system_scene_id_for_family("general"), None);
+        assert!(system_scene_prompt("system_email")
+            .unwrap()
+            .contains("Email system mode"));
+        assert!(builtin_scene_prompt("builtin_meeting_notes")
+            .unwrap()
+            .contains("meeting notes"));
     }
 }

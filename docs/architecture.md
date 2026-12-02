@@ -18,7 +18,7 @@ crates/yap-app     (GPUI + gpui-kit 0.12.0 UI, tray icon, global-hotkey manager)
 
 ### `crates/yap-scenes`
 Pure, deterministic logic safe to unit-test without OS permissions or network:
-- `scenes.rs`: 7 `BUILTIN_SCENES`, `CustomScene` model, JSON import/export (`import_custom_scenes_json`, `serialize_custom_scenes`), reserved ID guards, length sanitization (`MAX_SCENES = 100`).
+- `scenes.rs`: 7 `BUILTIN_SCENES`, 9 context-family `SYSTEM_SCENES` (`system_{family}`), `CustomScene` model, JSON import/export (`import_custom_scenes_json`, `serialize_custom_scenes`), reserved ID guards, length sanitization (`MAX_SCENES = 100`).
 - `shortcut_rules.rs`: `ShortcutBinding`, `validate_shortcut`, `native_shortcut_error_key` (`Fn` on macOS, `RightAlt` on Windows).
 - `hotkey_labels.rs`: Display formatting for keycaps (`Command` → `⌘`, `Option` → `⌥`, `LeftShift` → `Left Shift`).
 - `heatmap.rs`: Sunday-aligned 20-week activity grid (`build_heatmap`, 5 intensity levels `0..=4`).
