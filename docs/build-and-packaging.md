@@ -82,12 +82,15 @@ Tag push (`v*`) or manual `release` workflow:
 2. Publish DMG/ZIP assets to the GitHub Release with `gh`
 3. Update [`suapapa/homebrew-tools`](https://github.com/suapapa/homebrew-tools) `Casks/yap.rb` via `scripts/update-homebrew-cask.sh`
 
-Install:
+Install (Homebrew 6+ [tap trust](https://docs.brew.sh/Tap-Trust) required for third-party taps):
 
 ```sh
 brew tap suapapa/tools
+brew trust --cask suapapa/tools/yap
 brew install --cask yap
 ```
+
+Or in one step: `brew install --cask suapapa/tools/yap` (fully qualified install trusts that cask only).
 
 Required repo secrets (same set as `suapapa/gox`): `MACOS_SIGN_P12`, `MACOS_SIGN_P12_PASSWORD`, `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER_ID`, `HOMEBREW_TAP_GITHUB_TOKEN`.
 

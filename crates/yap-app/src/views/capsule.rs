@@ -47,13 +47,14 @@ impl Render for CapsuleView {
 
         let ent_cancel = self.state.clone();
         let listening = pstate == PipelineState::Recording;
+        // Tray-style mark (no plate). Red while listening, black otherwise.
         let (icon_path, icon_id) = if listening {
             (
-                "images/app-icon-listening.svg",
+                "images/app-icon-mark-listening.svg",
                 "capsule-app-icon-listening",
             )
         } else {
-            ("images/app-icon.svg", "capsule-app-icon")
+            ("images/app-icon-mark.svg", "capsule-app-icon")
         };
 
         div()
@@ -80,11 +81,13 @@ impl Render for CapsuleView {
                             .gap_2()
                             .items_center()
                             .child(
+                                // Slightly larger than the old 18px plated icon so the
+                                // transparent-background mark keeps similar visual weight.
                                 img(icon_path)
                                     .id(icon_id)
-                                    .w(px(18.))
-                                    .h(px(18.))
-                                    .rounded(px(4.)),
+                                    .object_fit(ObjectFit::Contain)
+                                    .w(px(22.))
+                                    .h(px(22.)),
                             )
                             .when(mode == VoiceMode::Translate, |el| {
                                 el.child(Tag::primary().child(target_lang))
