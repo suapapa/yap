@@ -253,6 +253,8 @@ fn main() {
                             let is_err = alert.is_error;
                             st_ev.update(cx, |st, cx| {
                                 st.alert = Some(alert);
+                                // Error / status alerts replace listening UI — drop leftover bars.
+                                st.waveform_bars = [0.0; 16];
                                 cx.notify();
                             });
                             if is_err {

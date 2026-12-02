@@ -5,6 +5,10 @@ use std::sync::{Arc, Mutex};
 
 pub const TARGET_SAMPLE_RATE: u32 = 16_000;
 
+/// Normalized float RMS above which a capture chunk counts as real mic input.
+/// Matches OpenTypeless `record_input_level` (`level > 0.001`).
+pub const AUDIO_ACTIVITY_RMS_THRESHOLD: f32 = 0.001;
+
 #[derive(Debug, Clone)]
 pub struct AudioInputDevice {
     pub name: String,
@@ -264,6 +268,31 @@ pub fn pcm16_to_le_bytes(samples: &[i16]) -> Vec<u8> {
     out
 }
 
+/// Normalized RMS of mono PCM16 samples in `0.0..=1.0` (invalid → `0.0`).
+pub fn pcm16_normalized_rms(samples: &[i16]) -> f32 {
+    if samples.is_empty() {
+        return 0.0;
+    }
+    let acc: f64 = samples
+        .iter()
+        .map(|&s| {
+            let n = f64::from(s) / 32768.0;
+            n * n
+        })
+        .sum();
+    let rms = (acc / samples.len() as f64).sqrt() as f32;
+    if rms.is_finite() {
+        rms.min(1.0)
+    } else {
+        0.0
+    }
+}
+
+/// True when the buffer has no usable mic energy (empty or below activity threshold).
+pub fn pcm16_is_silent(samples: &[i16]) -> bool {
+    pcm16_normalized_rms(samples) <= AUDIO_ACTIVITY_RMS_THRESHOLD
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -279,5 +308,22 @@ mod tests {
     #[test]
     fn pcm16_to_le_bytes_is_little_endian() {
         assert_eq!(pcm16_to_le_bytes(&[0x1234]), vec![0x34, 0x12]);
+    }
+
+    #[test]
+    fn pcm16_is_silent_rejects_empty_and_near_zero_buffers() {
+        assert!(pcm16_is_silent(&[]));
+        assert!(pcm16_is_silent(&[0; 1_600]));
+        assert!(pcm16_is_silent(&[20; 1_600]));
+        // ~0.01 normalized amplitude is clearly above the silence gate.
+        assert!(!pcm16_is_silent(&[328; 1_600]));
+    }
+
+    #[test]
+    fn pcm16_normalized_rms_clamps_invalid_and_full_scale() {
+        assert_eq!(pcm16_normalized_rms(&[]), 0.0);
+        assert_eq!(pcm16_normalized_rms(&[0, 0, 0]), 0.0);
+        let full = pcm16_normalized_rms(&[i16::MAX]);
+        assert!(full > 0.9 && full <= 1.0);
     }
 }

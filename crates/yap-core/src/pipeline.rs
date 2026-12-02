@@ -1,5 +1,8 @@
 use crate::app_detector::{detect_frontmost_context, ContextProfile};
-use crate::audio::{encode_wav_pcm16, pcm16_to_le_bytes, AudioCaptureHandle, TARGET_SAMPLE_RATE};
+use crate::audio::{
+    encode_wav_pcm16, pcm16_to_le_bytes, AudioCaptureHandle, AUDIO_ACTIVITY_RMS_THRESHOLD,
+    TARGET_SAMPLE_RATE,
+};
 use crate::config::{AppConfig, PolishStyle};
 use crate::credentials::CredentialStore;
 use crate::dictionary_io::apply_correction_rules;
@@ -15,6 +18,7 @@ use async_channel::Sender;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
+use yap_scenes::i18n::{I18n, Language};
 use yap_scenes::waveform::waveform_level;
 
 struct ActiveSession {
@@ -25,6 +29,7 @@ struct ActiveSession {
     capture: Option<AudioCaptureHandle>,
     stt_provider: Box<dyn SttProvider>,
     pcm_samples: Arc<Mutex<Vec<i16>>>,
+    heard_audio: Arc<AtomicBool>,
 }
 
 pub struct Pipeline {
@@ -100,12 +105,17 @@ impl Pipeline {
         // waveform immediately and early-release cancel still captures the abort cleanly.
         let pcm_samples = Arc::new(Mutex::new(Vec::<i16>::new()));
         let pcm_clone = Arc::clone(&pcm_samples);
+        let heard_audio = Arc::new(AtomicBool::new(false));
+        let heard_clone = Arc::clone(&heard_audio);
         let events_tx = self.events.clone();
 
         let capture = match AudioCaptureHandle::start(
             config.microphone_device.as_deref(),
             move |chunk, rms| {
                 recover_mutex(&pcm_clone, "pcm_samples").extend_from_slice(chunk);
+                if rms.is_finite() && rms > AUDIO_ACTIVITY_RMS_THRESHOLD {
+                    heard_clone.store(true, Ordering::Relaxed);
+                }
                 let _ = events_tx.try_send(CoreEvent::AudioLevel {
                     rms,
                     level: waveform_level(rms),
@@ -171,6 +181,7 @@ impl Pipeline {
             capture: Some(capture),
             stt_provider: provider,
             pcm_samples,
+            heard_audio,
         });
         self.set_state(PipelineState::Recording, mode);
         Ok(())
@@ -205,13 +216,21 @@ impl Pipeline {
         }
 
         let samples = recover_mutex(&sess.pcm_samples, "pcm_samples").clone();
-        if samples.is_empty() {
+        let heard_audio = sess.heard_audio.load(Ordering::Relaxed);
+        let cfg = recover_read(config, "config").clone();
+
+        // Skip STT when the mic produced no usable energy — silent PCM still hallucinates
+        // transcripts on Whisper / cloud STT. Use the per-chunk latch (not whole-buffer RMS)
+        // so a brief utterance surrounded by silence is not discarded.
+        if samples.is_empty() || !heard_audio {
             self.set_state(PipelineState::Idle, mode);
-            self.emit_alert("No audio captured", true);
+            // Prefer the short capsule copy so the floating pill stays within its window.
+            let msg = I18n::new(Language::from_code(&cfg.ui_language))
+                .t("capsule.errors.stt_no_speech_detected");
+            self.emit_alert(msg, true);
             return Ok(());
         }
 
-        let cfg = recover_read(config, "config").clone();
         // Capture after release so synthetic Cmd+C does not race the hotkey modifiers.
         if cfg.selected_text_context_enabled {
             tokio::time::sleep(std::time::Duration::from_millis(60)).await;
@@ -526,5 +545,13 @@ mod tests {
         pipeline.request_stop_while_preparing();
         pipeline.clear_stop_while_preparing();
         assert!(!pipeline.cancel_before_record.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn no_speech_alert_uses_short_capsule_copy() {
+        let ko = I18n::new(Language::Ko).t("capsule.errors.stt_no_speech_detected");
+        let en = I18n::new(Language::En).t("capsule.errors.stt_no_speech_detected");
+        assert_eq!(ko, "음성 없음");
+        assert_eq!(en, "No speech");
     }
 }
