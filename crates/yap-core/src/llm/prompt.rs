@@ -20,11 +20,6 @@ pub fn build_polish_prompts(req: &PolishRequest) -> (String, String) {
 
     sys.push_str(&format!("\nWriting style: {style_prompt}\n"));
     sys.push_str(&format!("Scene instruction: {scene_prompt}\n"));
-    sys.push_str(&format!(
-        "Target app context: {} ({})\n",
-        req.context.label,
-        req.context.family.display_name()
-    ));
 
     if !req.personalization.personal_style_prompt.trim().is_empty() {
         sys.push_str(&format!(
