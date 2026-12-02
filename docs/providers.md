@@ -91,9 +91,9 @@ After STT returns `raw_text`, text flows through these deterministic stages befo
    4. Global `personalization.active_scene_id`.
    5. Lookup searches `custom_scenes`, then `SYSTEM_SCENES`, then `BUILTIN_SCENES`, falling back to `BUILTIN_SCENES[0]` (`builtin_clean_dictation`).
 4. **Polish Prompt Construction** (`crates/yap-core/src/llm/prompt.rs`, `build_polish_prompts`):
-   - System prompt combines: base writing-assistant directive, `style_instruction(polish_style, custom_prompt)`, resolved scene prompt, target app context (`label` + `family`), optional `personal_style_prompt`, up to 120 custom `dictionary` words, translation target directive (when `is_translation()`), and matching `language_variants` entries.
+   - System prompt combines: base writing-assistant directive, `style_instruction(polish_style, custom_prompt)`, resolved scene prompt, target app context (`label` + `family`), optional `personal_style_prompt`, up to 120 custom `dictionary` words, either a translation target directive (when `is_translation()`) or an explicit “preserve the user's language” rule, and matching `language_variants` entries.
    - User prompt wraps `selected_text` + spoken instruction for `EditSelection` / `TranslateSelection`, or passes `raw_text` directly otherwise.
-5. **Ask Prompt Construction** (`build_ask_prompts`): Concise Markdown Q&A system prompt + optional `personal_style_prompt`; user prompt includes `selected_text` context if present.
+5. **Ask Prompt Construction** (`build_ask_prompts`): Concise Markdown Q&A system prompt, “answer in the user's language” rule, optional `personal_style_prompt`; user prompt includes `selected_text` context if present.
 
 ### Custom Scene & Dictionary Import/Export
 - **Scenes** (`crates/yap-scenes/src/scenes.rs`): Supports version-1 pack (`{"version": 1, "scenes": [...]}`) or raw JSON array, accepting both camelCase (`promptTemplate`, `createdAt`, `updatedAt`) and snake_case keys. Conflicting IDs are renamed via caller-provided `create_id`.

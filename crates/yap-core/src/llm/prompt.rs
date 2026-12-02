@@ -51,6 +51,11 @@ pub fn build_polish_prompts(req: &PolishRequest) -> (String, String) {
         sys.push_str(&format!(
             "\nTranslate the content naturally into {target}. Preserve meaning and tone.\n"
         ));
+    } else {
+        // Keep transcript language even though system instructions are English.
+        sys.push_str(
+            "\nPreserve the user's language, including mixed languages. Do not translate unless explicitly asked.\n",
+        );
     }
 
     append_language_variant_prompt(
@@ -88,6 +93,9 @@ pub fn build_ask_prompts(req: &AskRequest) -> (String, String) {
     let mut sys = String::from(
         "You are a concise, helpful voice Q&A assistant. Answer the user's question directly and clearly using Markdown when helpful.\n",
     );
+    sys.push_str(
+        "Answer in the user's language, including mixed languages. Do not translate unless explicitly asked.\n",
+    );
     if !req.personalization.personal_style_prompt.trim().is_empty() {
         sys.push_str(&format!(
             "User preferences: {}\n",
@@ -118,9 +126,8 @@ mod tests {
     use crate::config::PersonalizationConfig;
     use crate::voice_intent::VoiceIntent;
 
-    #[test]
-    fn polish_prompt_includes_dictionary_and_translation() {
-        let req = PolishRequest {
+    fn sample_polish(kind: VoiceIntentKind) -> PolishRequest {
+        PolishRequest {
             raw_text: "안녕하세요".into(),
             context: ContextProfile {
                 id: "com.apple.mail".into(),
@@ -134,13 +141,39 @@ mod tests {
             target_lang: "en".into(),
             selected_text: None,
             voice_intent: VoiceIntent {
-                kind: VoiceIntentKind::TranslateInsert,
+                kind,
                 target_lang: Some("en".into()),
             },
-        };
+        }
+    }
+
+    #[test]
+    fn polish_prompt_includes_dictionary_and_translation() {
+        let req = sample_polish(VoiceIntentKind::TranslateInsert);
         let (sys, user) = build_polish_prompts(&req);
         assert!(sys.contains("OpenTypeless, GPUI"));
         assert!(sys.contains("Translate the content naturally into en"));
+        assert!(!sys.contains("Preserve the user's language"));
         assert_eq!(user, "안녕하세요");
+    }
+
+    #[test]
+    fn polish_prompt_preserves_language_when_not_translating() {
+        let req = sample_polish(VoiceIntentKind::DictateInsert);
+        let (sys, _) = build_polish_prompts(&req);
+        assert!(sys.contains("Preserve the user's language, including mixed languages"));
+        assert!(!sys.contains("Translate the content naturally into"));
+    }
+
+    #[test]
+    fn ask_prompt_answers_in_user_language() {
+        let req = AskRequest {
+            question: "이게 뭐야?".into(),
+            selected_text: None,
+            personalization: PersonalizationConfig::default(),
+        };
+        let (sys, user) = build_ask_prompts(&req);
+        assert!(sys.contains("Answer in the user's language"));
+        assert_eq!(user, "이게 뭐야?");
     }
 }
