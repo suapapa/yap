@@ -4094,8 +4094,6 @@ dependencies = [
 [[package]]
 name = "image"
 version = "0.25.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
@@ -4106,7 +4104,6 @@ dependencies = [
  "moxcms",
  "num-traits",
  "png",
- "qoi",
  "ravif",
  "rayon",
  "tiff",
@@ -6145,15 +6142,6 @@ name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
-
-[[package]]
-name = "qoi"
-version = "0.4.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7f6d64c71eb498fe9eae14ce4ec935c555749aef511cca85b5568910d6e48001"
-dependencies = [
- "bytemuck",
-]
 
 [[package]]
 name = "quick-error"
@@ -9593,7 +9581,7 @@ checksum = "7a5a4b21e1a62b67a2970e6831bc091d7b87e119e7f9791aef9702e3bef04448"
 
 [[package]]
 name = "yap-app"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -9611,7 +9599,7 @@ dependencies = [
 
 [[package]]
 name = "yap-core"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "arboard",
  "async-channel",
@@ -9639,7 +9627,7 @@ dependencies = [
 
 [[package]]
 name = "yap-scenes"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "serde",

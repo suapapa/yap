@@ -1646,5 +1646,13 @@
       "social": "Social",
       "general": "General"
     }
+  },
+  "tray": {
+    "show": "Show Yap",
+    "dictate": "Start / Stop Dictation",
+    "pasteLast": "Paste Last Transcript",
+    "quit": "Quit Yap",
+    "scenes": "Scenes",
+    "tooltip": "Yap — Local Voice Input"
   }
 }

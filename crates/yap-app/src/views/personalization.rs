@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, HashSet};
 use yap_core::app_detector::{AppMapping, ContextFamily, InstalledApp};
 use yap_core::config::PolishStyle;
 use yap_core::output::copy_to_clipboard;
-use yap_core::personalization::prompt_for_scene_id;
+use yap_core::personalization::{prompt_for_scene_id, style_instruction};
 use yap_scenes::scenes::{
     import_custom_scenes_json, serialize_custom_scenes, CustomScene, BUILTIN_SCENES,
 };
@@ -61,21 +61,32 @@ pub fn build_polish_style_items(state_entity: &Entity<AppState>, cx: &App) -> Ve
 }
 
 pub fn build_scene_items(state_entity: &Entity<AppState>, cx: &App) -> Vec<ChoiceItem> {
-    let custom = state_entity
-        .read(cx)
-        .config
-        .personalization
-        .custom_scenes
-        .clone();
+    let s = state_entity.read(cx);
+    let custom = s.config.personalization.custom_scenes.clone();
     let mut items: Vec<ChoiceItem> = BUILTIN_SCENES
         .iter()
-        .map(|sc| {
-            let label = sc.id.trim_start_matches("builtin_").replace('_', " ");
-            choice_item(sc.id, label)
-        })
+        .map(|sc| choice_item(sc.id, s.i18n.t(sc.name_key)))
         .collect();
     items.extend(custom.into_iter().map(|sc| choice_item(sc.id, sc.name)));
     items
+}
+
+fn active_scene_display_name(
+    active_scene_id: &str,
+    custom_scenes: &[CustomScene],
+    i18n: &yap_scenes::i18n::I18n,
+) -> String {
+    if let Some(custom) = custom_scenes.iter().find(|cs| cs.id == active_scene_id) {
+        return if custom.name.trim().is_empty() {
+            custom.id.clone()
+        } else {
+            custom.name.clone()
+        };
+    }
+    if let Some(builtin) = BUILTIN_SCENES.iter().find(|sc| sc.id == active_scene_id) {
+        return i18n.t(builtin.name_key);
+    }
+    active_scene_id.to_string()
 }
 
 fn family_label(family: ContextFamily, i18n: &yap_scenes::i18n::I18n) -> String {
@@ -268,6 +279,8 @@ pub fn render_personalization(
         active_scene_id,
         active_scene_prompt,
         scene_prompt_peek_open,
+        polish_style_prompt,
+        polish_style_prompt_peek_open,
         custom_scenes,
         context_enabled,
         mappings,
@@ -304,19 +317,15 @@ pub fn render_personalization(
         let scene_prompt_peek_open = s.scene_prompt_peek_open;
         let active_scene_prompt = scene_prompt_peek_open
             .then(|| prompt_for_scene_id(&s.config.personalization, &active_scene_id));
+        let polish_style_prompt_peek_open = s.polish_style_prompt_peek_open;
+        let polish_style_prompt = polish_style_prompt_peek_open.then(|| {
+            style_instruction(
+                s.config.personalization.polish_style,
+                &s.config.personalization.custom_prompt,
+            )
+        });
         let custom_scenes = s.config.personalization.custom_scenes.clone();
-        let active_name = custom_scenes
-            .iter()
-            .find(|cs| cs.id == active_scene_id)
-            .map(|cs| cs.name.as_str())
-            .or_else(|| {
-                BUILTIN_SCENES
-                    .iter()
-                    .find(|sc| sc.id == active_scene_id)
-                    .map(|sc| sc.id.trim_start_matches("builtin_"))
-            })
-            .unwrap_or(active_scene_id.as_str())
-            .replace('_', " ");
+        let active_name = active_scene_display_name(&active_scene_id, &custom_scenes, &s.i18n);
         let preview_view = s.scene_preview_output.as_ref().map(|res| match res {
             Ok(txt) => Ok(s
                 .i18n
@@ -332,6 +341,8 @@ pub fn render_personalization(
             active_scene_id,
             active_scene_prompt,
             scene_prompt_peek_open,
+            polish_style_prompt,
+            polish_style_prompt_peek_open,
             custom_scenes,
             s.config.personalization.context_adaptation_enabled,
             s.app_mappings.clone(),
@@ -379,7 +390,91 @@ pub fn render_personalization(
             section(polish_style_label.clone()).child(
                 v_flex()
                     .gap_3()
-                    .child(choice_select_row(polish_style_label, &inputs.polish_style))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .w_full()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(choice_select_row(
+                                        polish_style_label,
+                                        &inputs.polish_style,
+                                    )),
+                            )
+                            .child({
+                                let ent = state_entity.clone();
+                                let peek_open = polish_style_prompt_peek_open;
+                                let tooltip = if peek_open {
+                                    hide_prompt_label.clone()
+                                } else {
+                                    peek_prompt_label.clone()
+                                };
+                                Button::new("peek-polish-style-prompt")
+                                    .icon(if peek_open {
+                                        IconName::EyeOff
+                                    } else {
+                                        IconName::Eye
+                                    })
+                                    .tooltip(tooltip.clone())
+                                    .accessibility_label(tooltip)
+                                    .small()
+                                    .outline()
+                                    .flex_shrink_0()
+                                    .on_click(move |_, _, cx| {
+                                        ent.update(cx, |st, cx| {
+                                            st.polish_style_prompt_peek_open =
+                                                !st.polish_style_prompt_peek_open;
+                                            cx.notify();
+                                        });
+                                    })
+                            }),
+                    )
+                    .when_some(polish_style_prompt, |el, prompt| {
+                        el.child(
+                            v_flex()
+                                .gap_2()
+                                .w_full()
+                                .min_w_0()
+                                .p_3()
+                                .rounded_md()
+                                .bg(theme.background)
+                                .border_1()
+                                .border_color(theme.border)
+                                .child(
+                                    h_flex()
+                                        .w_full()
+                                        .justify_between()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(muted_label(prompt_template_label.clone(), &theme))
+                                        .child({
+                                            let prompt_copy = prompt.clone();
+                                            let copy_label = copy_prompt_label.clone();
+                                            Button::new("copy-polish-style-prompt")
+                                                .icon(IconName::Copy)
+                                                .tooltip(copy_label.clone())
+                                                .accessibility_label(copy_label)
+                                                .small()
+                                                .ghost()
+                                                .on_click(move |_, _, _| {
+                                                    let _ = copy_to_clipboard(&prompt_copy);
+                                                })
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .min_w_0()
+                                        .text_sm()
+                                        .text_color(theme.foreground)
+                                        .child(prompt),
+                                ),
+                        )
+                    })
                     .child(muted_label(personal_instructions, &theme))
                     .child(Input::new(&inputs.personal_prompt))
                     .child(
@@ -875,4 +970,33 @@ pub fn render_personalization(
                     })),
             ),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::active_scene_display_name;
+    use yap_scenes::i18n::{I18n, Language};
+    use yap_scenes::scenes::CustomScene;
+
+    #[test]
+    fn active_scene_display_name_uses_localized_builtin_label() {
+        let i18n = I18n::new(Language::Ko);
+        let name = active_scene_display_name("builtin_clean_dictation", &[], &i18n);
+        assert_eq!(name, "받아쓰기 정리");
+    }
+
+    #[test]
+    fn active_scene_display_name_prefers_custom_scene_name() {
+        let i18n = I18n::new(Language::Ko);
+        let custom = [CustomScene {
+            id: "custom_1".to_string(),
+            name: "내 장면".to_string(),
+            description: String::new(),
+            prompt_template: "prompt".to_string(),
+            created_at: String::new(),
+            updated_at: String::new(),
+        }];
+        let name = active_scene_display_name("custom_1", &custom, &i18n);
+        assert_eq!(name, "내 장면");
+    }
 }

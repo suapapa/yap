@@ -5,7 +5,7 @@ mod views;
 
 use crate::assets::YapAssets;
 use crate::state::{apply_theme, AppState, AppStateHandle};
-use crate::tray::{init_tray, TrayAction};
+use crate::tray::{init_tray, tray_menu_model, TrayAction};
 use crate::views::ask_panel::AskPanelView;
 use crate::views::capsule::CapsuleView;
 use crate::views::main_window::MainWindowView;
@@ -79,7 +79,11 @@ fn main() {
 
         // Tray icon (kept alive for app lifetime)
         let (tray_tx, tray_rx) = async_channel::unbounded::<TrayAction>();
-        let _tray_guard = init_tray(tray_tx).ok();
+        let tray_guard = {
+            let st = state_entity.read(cx);
+            let model = tray_menu_model(&st.config.personalization, &st.i18n);
+            init_tray(tray_tx, &model).ok().map(Rc::new)
+        };
 
         // Main-thread GlobalHotKeyManager for standard combos
         let hotkey_mgr = GlobalHotKeyManager::new().ok().map(Rc::new);
@@ -150,6 +154,7 @@ fn main() {
         let eng_tray = Arc::clone(&engine);
         let st_tray = state_entity.clone();
         let main_tray = Rc::clone(&main_handle);
+        let tray_act = tray_guard.clone();
         cx.spawn(async move |cx| {
             while let Ok(act) = tray_rx.recv().await {
                 match act {
@@ -161,6 +166,30 @@ fn main() {
                     }
                     TrayAction::PasteLast => {
                         let _ = eng_tray.paste_last_transcript();
+                    }
+                    TrayAction::SelectScene(scene_id) => {
+                        cx.update(|cx| {
+                            let changed = st_tray.update(cx, |st, cx| {
+                                if st.config.personalization.active_scene_id == scene_id {
+                                    return false;
+                                }
+                                st.config.personalization.active_scene_id = scene_id;
+                                st.save_config(cx, None);
+                                cx.notify();
+                                true
+                            });
+                            // Re-clicking the active CheckMenuItem toggles it off in muda;
+                            // rebuild so the radio-like checkmark stays on.
+                            if !changed {
+                                if let Some(tray) = tray_act.as_ref() {
+                                    let model = {
+                                        let st = st_tray.read(cx);
+                                        tray_menu_model(&st.config.personalization, &st.i18n)
+                                    };
+                                    tray.refresh_menu(&model);
+                                }
+                            }
+                        });
                     }
                     TrayAction::Quit => {
                         cx.update(|cx| cx.quit());
@@ -178,9 +207,10 @@ fn main() {
         let hk_mgr_ev = hotkey_mgr;
         let reg_ev = Rc::clone(&registered_hotkeys);
         let eng_ev = Arc::clone(&engine);
+        let tray_ev = tray_guard.clone();
 
         cx.spawn(async move |cx| {
-            let _keep_tray = _tray_guard;
+            let _keep_tray = tray_guard;
             while let Ok(event) = rx.recv().await {
                 cx.update(|cx| match event {
                     CoreEvent::PipelineStateChanged { state, mode } => {
@@ -272,6 +302,13 @@ fn main() {
                     CoreEvent::ConfigUpdated => {
                         let next = eng_ev.get_config();
                         sync_global_hotkeys(&hk_mgr_ev, &reg_ev, &next.hotkeys);
+                        if let Some(tray) = tray_ev.as_ref() {
+                            let model = {
+                                let st = st_ev.read(cx);
+                                tray_menu_model(&st.config.personalization, &st.i18n)
+                            };
+                            tray.refresh_menu(&model);
+                        }
                     }
                     CoreEvent::HotkeyError(err) => {
                         st_ev.update(cx, |st, cx| {

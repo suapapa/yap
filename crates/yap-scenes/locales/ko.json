@@ -1646,5 +1646,13 @@
       "social": "소셜",
       "general": "일반"
     }
+  },
+  "tray": {
+    "show": "Yap 열기",
+    "dictate": "받아쓰기 시작 / 중지",
+    "pasteLast": "마지막 받아쓰기 붙여넣기",
+    "quit": "Yap 종료",
+    "scenes": "씬",
+    "tooltip": "Yap — 로컬 음성 입력"
   }
 }

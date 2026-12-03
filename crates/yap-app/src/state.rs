@@ -98,6 +98,8 @@ pub struct AppState {
     pub scene_preview_output: Option<Result<String, String>>,
     /// Whether the active-scene prompt peek panel is open on Personalization.
     pub scene_prompt_peek_open: bool,
+    /// Whether the polish-style prompt peek panel is open on Personalization.
+    pub polish_style_prompt_peek_open: bool,
     pub status_banner: Option<String>,
 }
 
@@ -140,6 +142,7 @@ impl AppState {
             llm_test_status: None,
             scene_preview_output: None,
             scene_prompt_peek_open: false,
+            polish_style_prompt_peek_open: false,
             status_banner: None,
         }
     }

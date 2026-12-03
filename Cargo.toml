@@ -11,7 +11,7 @@ exclude = [
 
 [workspace.package]
 edition = "2021"
-version = "0.2.3"
+version = "0.3.0"
 license = "MIT"
 
 [workspace.dependencies]
@@ -54,3 +54,15 @@ all = { level = "warn", priority = -1 }
 redundant_clone = "warn"
 manual_ok_or = "warn"
 map_unwrap_or = "warn"
+
+# Shrink the shipped `yap` binary: strip symbols, thin LTO, single CGU, abort on panic.
+# See patches/README.md for the `image` codec trim.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Keep GPUI's image feature flags for unification, but no-op unused codecs (EXR/DDS/…).
+[patch.crates-io]
+image = { path = "patches/image" }
