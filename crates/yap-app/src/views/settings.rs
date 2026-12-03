@@ -1,22 +1,28 @@
 use crate::state::{app_state, update_app_config, AppState};
 use crate::views::ui::{keycap_row, muted_label};
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::group_box::GroupBoxVariant;
 use gpui_kit::component::setting::{
     SettingField, SettingGroup, SettingItem, SettingPage, Settings, SettingsState,
 };
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{h_flex, ActiveTheme as _, IconName, Selectable as _, Sizable as _};
+use gpui_kit::component::{
+    h_flex, v_flex, ActiveTheme as _, IconName, Selectable as _, Sizable as _,
+};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::rc::Rc;
 use yap_core::config::{AppConfig, HotkeyConfig, HotkeyMode, OutputMode, ThemePreference};
+use yap_core::output::copy_to_clipboard;
 use yap_core::permissions::{
     is_accessibility_trusted, is_input_monitoring_granted, open_microphone_settings,
     open_speech_recognition_settings, request_accessibility_permission,
     request_input_monitoring_permission,
 };
 use yap_scenes::shortcut_rules::ShortcutBinding;
+
+const TCC_RESET_COMMAND: &str =
+    "tccutil reset Accessibility io.yap.desktop && tccutil reset ListenEvent io.yap.desktop";
 
 pub const TARGET_LANG_OFF: &str = "";
 pub const HOTKEY_PRESET_FN: &str = "fn";
@@ -536,7 +542,6 @@ fn permissions_page(cx: &App) -> SettingPage {
 
     SettingPage::new(t(cx, "settings.macosPermissions"))
         .icon(IconName::CircleAlert)
-        .description(t(cx, "settings.permissionSigningHint"))
         .group(
             SettingGroup::new()
                 .item(permission_row(
@@ -586,6 +591,48 @@ fn permissions_page(cx: &App) -> SettingPage {
                     |_, _| open_speech_recognition_settings(),
                 )),
         )
+        .group(SettingGroup::new().item(SettingItem::render(|_, _, cx| {
+            let theme = cx.theme().clone();
+            let hint = t(cx, "settings.permissionSigningHint");
+            let copy_label = t(cx, "settings.copyResetCommand");
+            v_flex()
+                .w_full()
+                .min_w_0()
+                .gap_2()
+                .child(muted_label(hint, &theme).w_full().min_w_0())
+                .child(
+                    h_flex()
+                        .w_full()
+                        .min_w_0()
+                        .items_center()
+                        .gap_2()
+                        .p_2()
+                        .rounded_md()
+                        .bg(theme.background)
+                        .border_1()
+                        .border_color(theme.border)
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_xs()
+                                .font_family(".AppleSystemUIFontMonospaced")
+                                .text_color(theme.foreground)
+                                .child(TCC_RESET_COMMAND),
+                        )
+                        .child(
+                            Button::new("copy-tcc-reset-command")
+                                .icon(IconName::Copy)
+                                .tooltip(copy_label.clone())
+                                .accessibility_label(copy_label)
+                                .small()
+                                .ghost()
+                                .on_click(|_, _, _| {
+                                    let _ = copy_to_clipboard(TCC_RESET_COMMAND);
+                                }),
+                        ),
+                )
+        })))
 }
 
 fn permission_row(
