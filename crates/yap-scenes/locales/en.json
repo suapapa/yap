@@ -1498,7 +1498,9 @@
     "homeGuideHint": "Use these shortcuts anywhere to start Dictation, Ask, or Translate.",
     "restoreDefault": "Restore default",
     "restoreAllDefaults": "Restore all defaults",
-    "dictationPreset": "Dictation preset",
+    "dictationPreset": "Dictation shortcut",
+    "askShortcut": "Ask shortcut",
+    "translateShortcut": "Translate shortcut",
     "currentCombo": "Current"
   },
   "generalPane": {

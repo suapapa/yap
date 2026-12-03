@@ -9,9 +9,9 @@
 In `crates/yap-app/src/main.rs`:
 1. Parse `--version` / `-V` early (before initializing audio/DB/UI).
 2. Initialize `tracing_subscriber` (`RUST_LOG`, default `INFO`) and `YapEngine::initialize()`.
-3. Start `gpui_kit::application().with_assets(gpui_kit::assets::Assets).run(|cx| { ... })`.
+3. Build `gpui_kit::application().with_assets(...)`, register `Application::on_reopen` (Dock click restores main window via `ensure_main_window`), then `.run(|cx| { ... })`.
 4. Call `gpui_kit::init(cx)` before creating any `gpui-component` widget or reading `cx.theme()`.
-5. Create the single reactive state entity `Entity<AppState>` (`cx.new(|_| AppState::new(Arc::clone(&engine)))`).
+5. Create the single reactive state entity `Entity<AppState>` (`cx.new(|_| AppState::new(Arc::clone(&engine)))`) and stash it for the reopen handler.
 6. Keep `TrayHandle` alive for the entire app lifetime (currently moved into the `CoreEvent` async task via `let _keep_tray = _tray_guard;`). Dropping it removes the macOS menu bar icon.
 7. Manage `GlobalHotKeyManager` on the main thread (`sync_global_hotkeys` re-registers whenever `CoreEvent::ConfigUpdated` arrives).
 
@@ -19,7 +19,7 @@ In `crates/yap-app/src/main.rs`:
 
 | Window | View | How Opened | Key Options / Behavior |
 | --- | --- | --- | --- |
-| **Main Window** | `MainWindowView` | `gpui_kit::open_window(...)` | `1040×720` (min `840×580`), wrapped in `gpui_base::Root`. Re-opened/activated via tray `Show Yap`. |
+| **Main Window** | `MainWindowView` | `gpui_kit::open_window(...)` | `1040×720` (min `840×580`), wrapped in `gpui_base::Root`. Re-opened/activated via tray `Show Yap` and Dock icon (`Application::on_reopen` → `ensure_main_window`). |
 | **Floating Capsule** | `CapsuleView` | **`cx.open_window(...)` directly** | `350×60` bottom-center `WindowKind::PopUp`, `focus: false`, `WindowBackgroundAppearance::Transparent`. Auto-hides on `Idle` (after 2500 ms if an alert is showing). |
 | **Floating Ask Panel** | `AskPanelView` | `gpui_kit::open_window(...)` | `520×380` centered `WindowKind::PopUp`, `focus: true`. Streams Markdown via `TextView::markdown("ask-md-view", ask.answer).selectable(true)`. |
 
@@ -53,7 +53,7 @@ Mutating config from UI always goes through `st.save_config(cx, Some(window))`, 
 - `history.rs`: Search input, mode filter (`All`/`Dictation`/`Ask`/`Translate`), Copy, Retry (when `has_audio`), Delete, Clear All.
 - `personalization.rs`: `PolishStyle` selector, personal instructions, live LLM preview button, built-in & custom scenes with JSON import/export (`rfd::FileDialog`), context adaptation switch & per-app `AppMapping` CRUD.
 - `dictionary.rs`: `Vocabulary` & `Correction Rules` subtabs, import (`.json`/`.csv`/`.txt`) & JSON export via `rfd::FileDialog`.
-- `settings.rs`: `HotkeyMode` (`Hold`/`Toggle`), per-mode shortcut guide rows for Dictation / Ask / Translate (current keycaps + Dictation presets / restore defaults), `OutputMode`, selected-text & capsule auto-hide switches, translation target language, microphone picker, theme, UI language (`ko`/`en`), and macOS permission status/shortcut buttons.
+- `settings.rs`: `HotkeyMode` (`Hold`/`Toggle`), per-mode shortcut dropdowns for Dictation / Ask / Translate (`Fn` / `Fn+Space` / `Fn+LeftShift` / `⌥+Space` / `⌥+LeftShift`, conflict swaps + restore defaults), `OutputMode`, selected-text & capsule auto-hide switches, translation target language, microphone picker, theme, UI language (`ko`/`en`), and macOS permission status/shortcut buttons.
 - `ui.rs`: Shared helpers `page_header`, `section` / `surface` (`GroupBox`), `empty_state`, `muted_label`, `keycap_row` (`Kbd`), `shortcut_badge`, `choice_select_row` (`Form`/`Field`), and `eid(prefix, key)` for unique GPUI `ElementId` generation inside `.children(...)` iterators.
 - Main navigation uses `Sidebar` / `SidebarGroup` / `SidebarMenuItem` (Workspace / Voice / App groups).
 - Settings tab uses the `gpui-kit` `Settings` framework (`SettingPage` / `SettingGroup` / `SettingItem` / `SettingField`) with a persistent `SettingsState`.

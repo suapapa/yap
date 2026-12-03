@@ -51,242 +51,241 @@ fn main() {
         }
     };
 
-    gpui_kit::application()
-        .with_assets(YapAssets)
-        .run(move |cx| {
-            gpui_kit::init(cx);
+    // Shared with Application::on_reopen so Dock icon clicks can restore the
+    // main window after the traffic-light close button hides it (tray stays alive).
+    let main_handle: Rc<RefCell<Option<AnyWindowHandle>>> = Rc::new(RefCell::new(None));
+    let state_for_reopen: Rc<RefCell<Option<Entity<AppState>>>> = Rc::new(RefCell::new(None));
 
-            let cfg = engine.get_config();
-            apply_theme(cfg.theme, None, cx);
+    let app = gpui_kit::application().with_assets(YapAssets);
+    {
+        let main_reopen = Rc::clone(&main_handle);
+        let state_reopen = Rc::clone(&state_for_reopen);
+        app.on_reopen(move |cx| {
+            let Some(state) = state_reopen.borrow().clone() else {
+                return;
+            };
+            ensure_main_window(&main_reopen, &state, cx);
+        });
+    }
+    app.run(move |cx| {
+        gpui_kit::init(cx);
 
-            let state_entity = cx.new(|_| AppState::new(Arc::clone(&engine)));
-            cx.set_global(AppStateHandle(state_entity.clone()));
+        let cfg = engine.get_config();
+        apply_theme(cfg.theme, None, cx);
 
-            // Tray icon (kept alive for app lifetime)
-            let (tray_tx, tray_rx) = async_channel::unbounded::<TrayAction>();
-            let _tray_guard = init_tray(tray_tx).ok();
+        let state_entity = cx.new(|_| AppState::new(Arc::clone(&engine)));
+        cx.set_global(AppStateHandle(state_entity.clone()));
+        *state_for_reopen.borrow_mut() = Some(state_entity.clone());
 
-            // Main-thread GlobalHotKeyManager for standard combos
-            let hotkey_mgr = GlobalHotKeyManager::new().ok().map(Rc::new);
-            let registered_hotkeys: RegisteredHotkeys = Rc::new(RefCell::new(Vec::new()));
-            sync_global_hotkeys(&hotkey_mgr, &registered_hotkeys, &cfg.hotkeys);
+        // Tray icon (kept alive for app lifetime)
+        let (tray_tx, tray_rx) = async_channel::unbounded::<TrayAction>();
+        let _tray_guard = init_tray(tray_tx).ok();
 
-            let (ghk_tx, ghk_rx) = async_channel::unbounded::<u32>();
-            let (ghk_rel_tx, ghk_rel_rx) = async_channel::unbounded::<u32>();
-            GlobalHotKeyEvent::set_event_handler(Some(move |ev: GlobalHotKeyEvent| {
-                match ev.state {
-                    HotKeyState::Pressed => {
-                        let _ = ghk_tx.send_blocking(ev.id);
-                    }
-                    HotKeyState::Released => {
-                        let _ = ghk_rel_tx.send_blocking(ev.id);
-                    }
-                }
-            }));
+        // Main-thread GlobalHotKeyManager for standard combos
+        let hotkey_mgr = GlobalHotKeyManager::new().ok().map(Rc::new);
+        let registered_hotkeys: RegisteredHotkeys = Rc::new(RefCell::new(Vec::new()));
+        sync_global_hotkeys(&hotkey_mgr, &registered_hotkeys, &cfg.hotkeys);
 
-            // Open Main Window
-            let main_handle: Rc<RefCell<Option<AnyWindowHandle>>> = Rc::new(RefCell::new(None));
-            let capsule_handle: Rc<RefCell<Option<AnyWindowHandle>>> = Rc::new(RefCell::new(None));
-            let ask_handle: Rc<RefCell<Option<AnyWindowHandle>>> = Rc::new(RefCell::new(None));
-
-            if let Ok((handle, _)) = open_main_window(&state_entity, cx) {
-                *main_handle.borrow_mut() = Some(handle);
+        let (ghk_tx, ghk_rx) = async_channel::unbounded::<u32>();
+        let (ghk_rel_tx, ghk_rel_rx) = async_channel::unbounded::<u32>();
+        GlobalHotKeyEvent::set_event_handler(Some(move |ev: GlobalHotKeyEvent| match ev.state {
+            HotKeyState::Pressed => {
+                let _ = ghk_tx.send_blocking(ev.id);
             }
+            HotKeyState::Released => {
+                let _ = ghk_rel_tx.send_blocking(ev.id);
+            }
+        }));
 
-            // Keyboard shortcut actions
-            cx.on_action(|_: &Quit, cx| cx.quit());
-            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+        // Open Main Window
+        let capsule_handle: Rc<RefCell<Option<AnyWindowHandle>>> = Rc::new(RefCell::new(None));
+        let ask_handle: Rc<RefCell<Option<AnyWindowHandle>>> = Rc::new(RefCell::new(None));
 
-            // Global hotkey event bridge
-            let eng_hk = Arc::clone(&engine);
-            let reg_p = Rc::clone(&registered_hotkeys);
-            cx.spawn(async move |_cx| {
-                while let Ok(id) = ghk_rx.recv().await {
-                    if let Some(role) = reg_p
-                        .borrow()
-                        .iter()
-                        .find(|(i, _, _)| *i == id)
-                        .map(|(_, r, _)| *r)
-                    {
-                        eng_hk.handle_hotkey_event(HotkeyEvent {
-                            role,
-                            state: HotkeyTriggerState::Pressed,
-                        });
-                    }
-                }
-            })
-            .detach();
+        ensure_main_window(&main_handle, &state_entity, cx);
 
-            let eng_hk_rel = Arc::clone(&engine);
-            let reg_r = Rc::clone(&registered_hotkeys);
-            cx.spawn(async move |_cx| {
-                while let Ok(id) = ghk_rel_rx.recv().await {
-                    if let Some(role) = reg_r
-                        .borrow()
-                        .iter()
-                        .find(|(i, _, _)| *i == id)
-                        .map(|(_, r, _)| *r)
-                    {
-                        eng_hk_rel.handle_hotkey_event(HotkeyEvent {
-                            role,
-                            state: HotkeyTriggerState::Released,
-                        });
-                    }
-                }
-            })
-            .detach();
+        // Keyboard shortcut actions
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
 
-            // Tray action loop
-            let eng_tray = Arc::clone(&engine);
-            let st_tray = state_entity.clone();
-            let main_tray = Rc::clone(&main_handle);
-            cx.spawn(async move |cx| {
-                while let Ok(act) = tray_rx.recv().await {
-                    match act {
-                        TrayAction::ShowMainWindow => {
-                            cx.update(|cx| {
-                                let need_open = main_tray
-                                    .borrow()
-                                    .as_ref()
-                                    .and_then(|h| h.update(cx, |_, w, _| w.activate_window()).ok())
-                                    .is_none();
-                                if need_open {
-                                    if let Ok((h, _)) = open_main_window(&st_tray, cx) {
-                                        *main_tray.borrow_mut() = Some(h);
-                                    }
-                                }
-                            });
-                        }
-                        TrayAction::ToggleDictation => {
-                            eng_tray.toggle_recording(VoiceMode::Dictation);
-                        }
-                        TrayAction::PasteLast => {
-                            let _ = eng_tray.paste_last_transcript();
-                        }
-                        TrayAction::Quit => {
-                            cx.update(|cx| cx.quit());
-                        }
-                    }
-                }
-            })
-            .detach();
-
-            // CoreEvent -> GPUI State + Floating Windows loop
-            let rx = engine.events_rx.clone();
-            let st_ev = state_entity.clone();
-            let cap_ev = Rc::clone(&capsule_handle);
-            let ask_ev = Rc::clone(&ask_handle);
-            let hk_mgr_ev = hotkey_mgr;
-            let reg_ev = Rc::clone(&registered_hotkeys);
-            let eng_ev = Arc::clone(&engine);
-
-            cx.spawn(async move |cx| {
-                let _keep_tray = _tray_guard;
-                while let Ok(event) = rx.recv().await {
-                    cx.update(|cx| match event {
-                        CoreEvent::PipelineStateChanged { state, mode } => {
-                            let auto_hide = st_ev.read(cx).config.capsule_auto_hide;
-                            st_ev.update(cx, |st, cx| {
-                                st.pipeline_state = state;
-                                st.voice_mode = mode;
-                                if state == PipelineState::Recording {
-                                    st.recording_started_at = Some(std::time::Instant::now());
-                                    st.alert = None;
-                                } else if state == PipelineState::Idle {
-                                    st.recording_started_at = None;
-                                    st.waveform_bars = [0.0; 16];
-                                }
-                                cx.notify();
-                            });
-
-                            if state != PipelineState::Idle {
-                                ensure_capsule_window(&cap_ev, &st_ev, cx);
-                            } else if auto_hide {
-                                if st_ev.read(cx).alert.is_some() {
-                                    schedule_capsule_auto_hide(&cap_ev, &st_ev, cx);
-                                } else if let Some(h) = cap_ev.borrow_mut().take() {
-                                    let _ = h.update(cx, |_, w, _| w.remove_window());
-                                }
-                            }
-                        }
-                        CoreEvent::AudioLevel { level, .. } => {
-                            st_ev.update(cx, |st, cx| {
-                                st.push_audio_level(level);
-                                cx.notify();
-                            });
-                        }
-                        CoreEvent::AskStarted { question } => {
-                            st_ev.update(cx, |st, cx| {
-                                st.ask_session.question = question;
-                                st.ask_session.answer.clear();
-                                st.ask_session.streaming = true;
-                                st.ask_session.copied = false;
-                                cx.notify();
-                            });
-                            let ask_alive = ask_ev.borrow().as_ref().is_some_and(|h| {
-                                h.update(cx, |_, w, _| configure_floating_panel(w, false))
-                                    .is_ok()
-                            });
-                            if !ask_alive {
-                                if let Ok((h, _)) = open_ask_window(&st_ev, cx) {
-                                    *ask_ev.borrow_mut() = Some(h);
-                                }
-                            }
-                        }
-                        CoreEvent::AskChunk { chunk } => {
-                            st_ev.update(cx, |st, cx| {
-                                st.ask_session.answer.push_str(&chunk);
-                                cx.notify();
-                            });
-                        }
-                        CoreEvent::AskCompleted {
-                            question, answer, ..
-                        } => {
-                            st_ev.update(cx, |st, cx| {
-                                st.ask_session.question = question;
-                                st.ask_session.answer = answer;
-                                st.ask_session.streaming = false;
-                                cx.notify();
-                            });
-                        }
-                        CoreEvent::CapsuleAlert(alert) => {
-                            let is_err = alert.is_error;
-                            st_ev.update(cx, |st, cx| {
-                                st.alert = Some(alert);
-                                // Error / status alerts replace listening UI — drop leftover bars.
-                                st.waveform_bars = [0.0; 16];
-                                cx.notify();
-                            });
-                            if is_err {
-                                ensure_capsule_window(&cap_ev, &st_ev, cx);
-                                if st_ev.read(cx).config.capsule_auto_hide {
-                                    schedule_capsule_auto_hide(&cap_ev, &st_ev, cx);
-                                }
-                            }
-                        }
-                        CoreEvent::HistoryUpdated => {
-                            st_ev.update(cx, |st, cx| {
-                                st.refresh_data();
-                                cx.notify();
-                            });
-                        }
-                        CoreEvent::ConfigUpdated => {
-                            let next = eng_ev.get_config();
-                            sync_global_hotkeys(&hk_mgr_ev, &reg_ev, &next.hotkeys);
-                        }
-                        CoreEvent::HotkeyError(err) => {
-                            st_ev.update(cx, |st, cx| {
-                                st.hotkey_error = err;
-                                cx.notify();
-                            });
-                        }
-                        CoreEvent::PartialTranscript { .. }
-                        | CoreEvent::TranscriptCompleted { .. } => {}
+        // Global hotkey event bridge
+        let eng_hk = Arc::clone(&engine);
+        let reg_p = Rc::clone(&registered_hotkeys);
+        cx.spawn(async move |_cx| {
+            while let Ok(id) = ghk_rx.recv().await {
+                if let Some(role) = reg_p
+                    .borrow()
+                    .iter()
+                    .find(|(i, _, _)| *i == id)
+                    .map(|(_, r, _)| *r)
+                {
+                    eng_hk.handle_hotkey_event(HotkeyEvent {
+                        role,
+                        state: HotkeyTriggerState::Pressed,
                     });
                 }
-            })
-            .detach();
-        });
+            }
+        })
+        .detach();
+
+        let eng_hk_rel = Arc::clone(&engine);
+        let reg_r = Rc::clone(&registered_hotkeys);
+        cx.spawn(async move |_cx| {
+            while let Ok(id) = ghk_rel_rx.recv().await {
+                if let Some(role) = reg_r
+                    .borrow()
+                    .iter()
+                    .find(|(i, _, _)| *i == id)
+                    .map(|(_, r, _)| *r)
+                {
+                    eng_hk_rel.handle_hotkey_event(HotkeyEvent {
+                        role,
+                        state: HotkeyTriggerState::Released,
+                    });
+                }
+            }
+        })
+        .detach();
+
+        // Tray action loop
+        let eng_tray = Arc::clone(&engine);
+        let st_tray = state_entity.clone();
+        let main_tray = Rc::clone(&main_handle);
+        cx.spawn(async move |cx| {
+            while let Ok(act) = tray_rx.recv().await {
+                match act {
+                    TrayAction::ShowMainWindow => {
+                        cx.update(|cx| ensure_main_window(&main_tray, &st_tray, cx));
+                    }
+                    TrayAction::ToggleDictation => {
+                        eng_tray.toggle_recording(VoiceMode::Dictation);
+                    }
+                    TrayAction::PasteLast => {
+                        let _ = eng_tray.paste_last_transcript();
+                    }
+                    TrayAction::Quit => {
+                        cx.update(|cx| cx.quit());
+                    }
+                }
+            }
+        })
+        .detach();
+
+        // CoreEvent -> GPUI State + Floating Windows loop
+        let rx = engine.events_rx.clone();
+        let st_ev = state_entity.clone();
+        let cap_ev = Rc::clone(&capsule_handle);
+        let ask_ev = Rc::clone(&ask_handle);
+        let hk_mgr_ev = hotkey_mgr;
+        let reg_ev = Rc::clone(&registered_hotkeys);
+        let eng_ev = Arc::clone(&engine);
+
+        cx.spawn(async move |cx| {
+            let _keep_tray = _tray_guard;
+            while let Ok(event) = rx.recv().await {
+                cx.update(|cx| match event {
+                    CoreEvent::PipelineStateChanged { state, mode } => {
+                        let auto_hide = st_ev.read(cx).config.capsule_auto_hide;
+                        st_ev.update(cx, |st, cx| {
+                            st.pipeline_state = state;
+                            st.voice_mode = mode;
+                            if state == PipelineState::Recording {
+                                st.recording_started_at = Some(std::time::Instant::now());
+                                st.alert = None;
+                            } else if state == PipelineState::Idle {
+                                st.recording_started_at = None;
+                                st.waveform_bars = [0.0; 16];
+                            }
+                            cx.notify();
+                        });
+
+                        if state != PipelineState::Idle {
+                            ensure_capsule_window(&cap_ev, &st_ev, cx);
+                        } else if auto_hide {
+                            if st_ev.read(cx).alert.is_some() {
+                                schedule_capsule_auto_hide(&cap_ev, &st_ev, cx);
+                            } else if let Some(h) = cap_ev.borrow_mut().take() {
+                                let _ = h.update(cx, |_, w, _| w.remove_window());
+                            }
+                        }
+                    }
+                    CoreEvent::AudioLevel { level, .. } => {
+                        st_ev.update(cx, |st, cx| {
+                            st.push_audio_level(level);
+                            cx.notify();
+                        });
+                    }
+                    CoreEvent::AskStarted { question } => {
+                        st_ev.update(cx, |st, cx| {
+                            st.ask_session.question = question;
+                            st.ask_session.answer.clear();
+                            st.ask_session.streaming = true;
+                            st.ask_session.copied = false;
+                            cx.notify();
+                        });
+                        let ask_alive = ask_ev.borrow().as_ref().is_some_and(|h| {
+                            h.update(cx, |_, w, _| configure_floating_panel(w, false))
+                                .is_ok()
+                        });
+                        if !ask_alive {
+                            if let Ok((h, _)) = open_ask_window(&st_ev, cx) {
+                                *ask_ev.borrow_mut() = Some(h);
+                            }
+                        }
+                    }
+                    CoreEvent::AskChunk { chunk } => {
+                        st_ev.update(cx, |st, cx| {
+                            st.ask_session.answer.push_str(&chunk);
+                            cx.notify();
+                        });
+                    }
+                    CoreEvent::AskCompleted {
+                        question, answer, ..
+                    } => {
+                        st_ev.update(cx, |st, cx| {
+                            st.ask_session.question = question;
+                            st.ask_session.answer = answer;
+                            st.ask_session.streaming = false;
+                            cx.notify();
+                        });
+                    }
+                    CoreEvent::CapsuleAlert(alert) => {
+                        let is_err = alert.is_error;
+                        st_ev.update(cx, |st, cx| {
+                            st.alert = Some(alert);
+                            // Error / status alerts replace listening UI — drop leftover bars.
+                            st.waveform_bars = [0.0; 16];
+                            cx.notify();
+                        });
+                        if is_err {
+                            ensure_capsule_window(&cap_ev, &st_ev, cx);
+                            if st_ev.read(cx).config.capsule_auto_hide {
+                                schedule_capsule_auto_hide(&cap_ev, &st_ev, cx);
+                            }
+                        }
+                    }
+                    CoreEvent::HistoryUpdated => {
+                        st_ev.update(cx, |st, cx| {
+                            st.refresh_data();
+                            cx.notify();
+                        });
+                    }
+                    CoreEvent::ConfigUpdated => {
+                        let next = eng_ev.get_config();
+                        sync_global_hotkeys(&hk_mgr_ev, &reg_ev, &next.hotkeys);
+                    }
+                    CoreEvent::HotkeyError(err) => {
+                        st_ev.update(cx, |st, cx| {
+                            st.hotkey_error = err;
+                            cx.notify();
+                        });
+                    }
+                    CoreEvent::PartialTranscript { .. } | CoreEvent::TranscriptCompleted { .. } => {
+                    }
+                });
+            }
+        })
+        .detach();
+    });
 }
 
 fn sync_global_hotkeys(
@@ -340,6 +339,24 @@ fn open_main_window(
     gpui_kit::open_window(options, cx, move |window, cx| {
         cx.new(|cx| MainWindowView::new(st, window, cx))
     })
+}
+
+/// Activate an existing main window, or open a new one if it was closed (e.g. traffic-light X).
+fn ensure_main_window(
+    main_handle: &Rc<RefCell<Option<AnyWindowHandle>>>,
+    state: &Entity<AppState>,
+    cx: &mut App,
+) {
+    let need_open = main_handle
+        .borrow()
+        .as_ref()
+        .and_then(|h| h.update(cx, |_, w, _| w.activate_window()).ok())
+        .is_none();
+    if need_open {
+        if let Ok((h, _)) = open_main_window(state, cx) {
+            *main_handle.borrow_mut() = Some(h);
+        }
+    }
 }
 
 fn ensure_capsule_window(

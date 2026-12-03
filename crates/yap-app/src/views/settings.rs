@@ -10,7 +10,7 @@ use gpui_kit::component::{h_flex, ActiveTheme as _, IconName, Selectable as _, S
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::rc::Rc;
-use yap_core::config::{HotkeyConfig, HotkeyMode, OutputMode, ThemePreference};
+use yap_core::config::{AppConfig, HotkeyConfig, HotkeyMode, OutputMode, ThemePreference};
 use yap_core::permissions::{
     is_accessibility_trusted, is_input_monitoring_granted, open_microphone_settings,
     open_speech_recognition_settings, request_accessibility_permission,
@@ -19,8 +19,18 @@ use yap_core::permissions::{
 use yap_scenes::shortcut_rules::ShortcutBinding;
 
 pub const TARGET_LANG_OFF: &str = "";
-pub const DICTATION_PRESET_FN: &str = "fn";
-pub const DICTATION_PRESET_OPT_SPACE: &str = "opt-space";
+pub const HOTKEY_PRESET_FN: &str = "fn";
+pub const HOTKEY_PRESET_FN_SPACE: &str = "fn-space";
+pub const HOTKEY_PRESET_FN_LEFT_SHIFT: &str = "fn-leftshift";
+pub const HOTKEY_PRESET_OPT_SPACE: &str = "opt-space";
+pub const HOTKEY_PRESET_OPT_LEFT_SHIFT: &str = "opt-leftshift";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HotkeySlot {
+    Dictation,
+    Ask,
+    Translate,
+}
 
 pub fn hotkey_mode_id(mode: HotkeyMode) -> &'static str {
     match mode {
@@ -71,11 +81,37 @@ pub fn parse_theme_pref(id: &str) -> Option<ThemePreference> {
     }
 }
 
-pub fn dictation_preset_id(binding: &ShortcutBinding) -> String {
-    if binding.primary.eq_ignore_ascii_case("fn") && binding.modifiers.is_empty() {
-        DICTATION_PRESET_FN.to_string()
-    } else if binding.modifiers == ["Option".to_string()] && binding.primary == "Space" {
-        DICTATION_PRESET_OPT_SPACE.to_string()
+pub fn hotkey_preset_binding(id: &str) -> Option<ShortcutBinding> {
+    match id {
+        HOTKEY_PRESET_FN => Some(ShortcutBinding::new(vec![], "Fn")),
+        HOTKEY_PRESET_FN_SPACE => Some(ShortcutBinding::new(vec!["Fn".into()], "Space")),
+        HOTKEY_PRESET_FN_LEFT_SHIFT => Some(ShortcutBinding::new(vec!["Fn".into()], "LeftShift")),
+        HOTKEY_PRESET_OPT_SPACE => Some(ShortcutBinding::new(vec!["Option".into()], "Space")),
+        HOTKEY_PRESET_OPT_LEFT_SHIFT => {
+            Some(ShortcutBinding::new(vec!["Option".into()], "LeftShift"))
+        }
+        _ => None,
+    }
+}
+
+pub fn hotkey_preset_id(binding: &ShortcutBinding) -> String {
+    let primary = binding.primary.to_ascii_lowercase();
+    let mods: Vec<String> = binding
+        .modifiers
+        .iter()
+        .map(|m| m.to_ascii_lowercase())
+        .collect();
+    if mods.is_empty() && primary == "fn" {
+        HOTKEY_PRESET_FN.to_string()
+    } else if mods.len() == 1 && mods[0] == "fn" && primary == "space" {
+        HOTKEY_PRESET_FN_SPACE.to_string()
+    } else if mods.len() == 1 && mods[0] == "fn" && primary == "leftshift" {
+        HOTKEY_PRESET_FN_LEFT_SHIFT.to_string()
+    } else if mods.len() == 1 && (mods[0] == "option" || mods[0] == "alt") && primary == "space" {
+        HOTKEY_PRESET_OPT_SPACE.to_string()
+    } else if mods.len() == 1 && (mods[0] == "option" || mods[0] == "alt") && primary == "leftshift"
+    {
+        HOTKEY_PRESET_OPT_LEFT_SHIFT.to_string()
     } else {
         String::new()
     }
@@ -86,6 +122,52 @@ pub fn target_lang_id(translate_enabled: bool, target_lang: &str) -> String {
         target_lang.to_string()
     } else {
         TARGET_LANG_OFF.to_string()
+    }
+}
+
+fn hotkey_preset_options() -> Vec<(SharedString, SharedString)> {
+    vec![
+        (HOTKEY_PRESET_FN.into(), "Fn".into()),
+        (HOTKEY_PRESET_FN_SPACE.into(), "Fn + Space".into()),
+        (HOTKEY_PRESET_FN_LEFT_SHIFT.into(), "Fn + Left Shift".into()),
+        (HOTKEY_PRESET_OPT_SPACE.into(), "⌥ + Space".into()),
+        (HOTKEY_PRESET_OPT_LEFT_SHIFT.into(), "⌥ + Left Shift".into()),
+    ]
+}
+
+fn slot_binding(cfg: &HotkeyConfig, slot: HotkeySlot) -> &ShortcutBinding {
+    match slot {
+        HotkeySlot::Dictation => &cfg.dictation,
+        HotkeySlot::Ask => &cfg.ask,
+        HotkeySlot::Translate => &cfg.translate,
+    }
+}
+
+fn set_slot_binding(cfg: &mut HotkeyConfig, slot: HotkeySlot, binding: ShortcutBinding) {
+    match slot {
+        HotkeySlot::Dictation => cfg.dictation = binding,
+        HotkeySlot::Ask => cfg.ask = binding,
+        HotkeySlot::Translate => cfg.translate = binding,
+    }
+}
+
+fn assign_hotkey_preset(cfg: &mut AppConfig, slot: HotkeySlot, binding: ShortcutBinding) {
+    let previous = slot_binding(&cfg.hotkeys, slot).clone();
+    if previous == binding {
+        return;
+    }
+
+    let owner = [
+        HotkeySlot::Dictation,
+        HotkeySlot::Ask,
+        HotkeySlot::Translate,
+    ]
+    .into_iter()
+    .find(|&other| other != slot && slot_binding(&cfg.hotkeys, other) == &binding);
+
+    set_slot_binding(&mut cfg.hotkeys, slot, binding);
+    if let Some(other) = owner {
+        set_slot_binding(&mut cfg.hotkeys, other, previous);
     }
 }
 
@@ -115,25 +197,22 @@ pub fn render_settings(
 fn shortcuts_page(cx: &App, hotkey_err: Option<String>) -> SettingPage {
     let mut trigger = SettingGroup::new()
         .title(t(cx, "generalPane.triggerMode"))
-        .item(
-            SettingItem::new(
-                t(cx, "generalPane.triggerMode"),
-                SettingField::dropdown(
-                    vec![
-                        ("hold".into(), t(cx, "settings.holdToTalk")),
-                        ("toggle".into(), t(cx, "settings.toggleOnOff")),
-                    ],
-                    |cx| hotkey_mode_id(app_state(cx).read(cx).config.hotkey_mode).into(),
-                    |value, cx| {
-                        if let Some(mode) = parse_hotkey_mode(value.as_ref()) {
-                            update_app_config(cx, |cfg| cfg.hotkey_mode = mode);
-                        }
-                    },
-                )
-                .default_value(SharedString::from(hotkey_mode_id(HotkeyMode::default()))),
+        .item(SettingItem::new(
+            t(cx, "generalPane.triggerMode"),
+            SettingField::dropdown(
+                vec![
+                    ("hold".into(), t(cx, "settings.holdToTalk")),
+                    ("toggle".into(), t(cx, "settings.toggleOnOff")),
+                ],
+                |cx| hotkey_mode_id(app_state(cx).read(cx).config.hotkey_mode).into(),
+                |value, cx| {
+                    if let Some(mode) = parse_hotkey_mode(value.as_ref()) {
+                        update_app_config(cx, |cfg| cfg.hotkey_mode = mode);
+                    }
+                },
             )
-            .description(t(cx, "shortcuts.homeGuideHint")),
-        );
+            .default_value(SharedString::from(hotkey_mode_id(HotkeyMode::default()))),
+        ));
     if let Some(err) = hotkey_err {
         trigger = trigger.item(SettingItem::render(move |_, _, _| {
             Tag::warning().child(err.clone())
@@ -165,45 +244,35 @@ fn shortcuts_page(cx: &App, hotkey_err: Option<String>) -> SettingPage {
         })))
 }
 
+fn shortcut_preset_item(cx: &App, label_key: &str, slot: HotkeySlot) -> SettingItem {
+    SettingItem::new(
+        t(cx, label_key),
+        SettingField::dropdown(
+            hotkey_preset_options(),
+            move |cx| {
+                hotkey_preset_id(slot_binding(&app_state(cx).read(cx).config.hotkeys, slot)).into()
+            },
+            move |value, cx| {
+                let Some(binding) = hotkey_preset_binding(value.as_ref()) else {
+                    return;
+                };
+                update_app_config(cx, |cfg| assign_hotkey_preset(cfg, slot, binding));
+            },
+        ),
+    )
+}
+
 fn dictation_shortcut_group(cx: &App) -> SettingGroup {
-    let title = t(cx, "shortcuts.dictateTitle");
-    let desc = t(cx, "shortcuts.dictateDesc");
     SettingGroup::new()
-        .title(title)
-        .description(desc.clone())
-        .item(
-            SettingItem::new(
-                t(cx, "shortcuts.dictationPreset"),
-                SettingField::dropdown(
-                    vec![
-                        (DICTATION_PRESET_FN.into(), "Fn".into()),
-                        (DICTATION_PRESET_OPT_SPACE.into(), "⌥ + Space".into()),
-                    ],
-                    |cx| {
-                        dictation_preset_id(&app_state(cx).read(cx).config.hotkeys.dictation).into()
-                    },
-                    |value, cx| {
-                        let binding = match value.as_ref() {
-                            DICTATION_PRESET_FN => ShortcutBinding::new(vec![], "Fn"),
-                            DICTATION_PRESET_OPT_SPACE => {
-                                ShortcutBinding::new(vec!["Option".into()], "Space")
-                            }
-                            _ => return,
-                        };
-                        update_app_config(cx, |cfg| cfg.hotkeys.dictation = binding);
-                    },
-                ),
-            )
-            .description(desc),
-        )
+        .title(t(cx, "shortcuts.dictateTitle"))
+        .description(t(cx, "shortcuts.dictateDesc"))
+        .item(shortcut_preset_item(
+            cx,
+            "shortcuts.dictationPreset",
+            HotkeySlot::Dictation,
+        ))
         .item(SettingItem::render(|_, _, cx| {
-            shortcut_status_row(
-                cx,
-                "dictation",
-                |cfg| &cfg.hotkeys.dictation,
-                |cfg, binding| cfg.hotkeys.dictation = binding,
-                |defaults| defaults.dictation.clone(),
-            )
+            shortcut_status_row(cx, "dictation", HotkeySlot::Dictation)
         }))
 }
 
@@ -211,14 +280,13 @@ fn ask_shortcut_group(cx: &App) -> SettingGroup {
     SettingGroup::new()
         .title(t(cx, "shortcuts.askTitle"))
         .description(t(cx, "shortcuts.askDesc"))
+        .item(shortcut_preset_item(
+            cx,
+            "shortcuts.askShortcut",
+            HotkeySlot::Ask,
+        ))
         .item(SettingItem::render(|_, _, cx| {
-            shortcut_status_row(
-                cx,
-                "ask",
-                |cfg| &cfg.hotkeys.ask,
-                |cfg, binding| cfg.hotkeys.ask = binding,
-                |defaults| defaults.ask.clone(),
-            )
+            shortcut_status_row(cx, "ask", HotkeySlot::Ask)
         }))
 }
 
@@ -226,31 +294,28 @@ fn translate_shortcut_group(cx: &App) -> SettingGroup {
     SettingGroup::new()
         .title(t(cx, "shortcuts.translateTitle"))
         .description(t(cx, "shortcuts.translateDesc"))
+        .item(shortcut_preset_item(
+            cx,
+            "shortcuts.translateShortcut",
+            HotkeySlot::Translate,
+        ))
         .item(SettingItem::render(|_, _, cx| {
-            shortcut_status_row(
-                cx,
-                "translate",
-                |cfg| &cfg.hotkeys.translate,
-                |cfg, binding| cfg.hotkeys.translate = binding,
-                |defaults| defaults.translate.clone(),
-            )
+            shortcut_status_row(cx, "translate", HotkeySlot::Translate)
         }))
 }
 
-fn shortcut_status_row(
-    cx: &App,
-    id: &'static str,
-    current: impl Fn(&yap_core::config::AppConfig) -> &ShortcutBinding,
-    set_binding: impl Fn(&mut yap_core::config::AppConfig, ShortcutBinding) + 'static,
-    default_of: impl Fn(&HotkeyConfig) -> ShortcutBinding + 'static,
-) -> impl IntoElement {
+fn default_binding_for(slot: HotkeySlot) -> ShortcutBinding {
+    let defaults = HotkeyConfig::default();
+    slot_binding(&defaults, slot).clone()
+}
+
+fn shortcut_status_row(cx: &App, id: &'static str, slot: HotkeySlot) -> impl IntoElement {
     let theme = cx.theme().clone();
     let ent = app_state(cx);
     let cfg = ent.read(cx).config.clone();
-    let defaults = HotkeyConfig::default();
-    let combo = current(&cfg).format_combo();
-    let default_binding = default_of(&defaults);
-    let is_default = current(&cfg) == &default_binding;
+    let combo = slot_binding(&cfg.hotkeys, slot).format_combo();
+    let default_binding = default_binding_for(slot);
+    let is_default = slot_binding(&cfg.hotkeys, slot) == &default_binding;
     let current_label = t(cx, "shortcuts.currentCombo");
     let restore_label = t(cx, "shortcuts.restoreDefault");
 
@@ -276,7 +341,7 @@ fn shortcut_status_row(
                 .selected(is_default)
                 .on_click(move |_, window, cx| {
                     ent.update(cx, |st, cx| {
-                        set_binding(&mut st.config, default_binding.clone());
+                        assign_hotkey_preset(&mut st.config, slot, default_binding.clone());
                         st.save_config(cx, Some(window));
                         cx.notify();
                     });
@@ -580,4 +645,55 @@ fn permission_row(
                     .on_click(move |_, _, cx| on_open(ent.clone(), cx)),
             )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        assign_hotkey_preset, hotkey_preset_binding, hotkey_preset_id, HotkeySlot,
+        HOTKEY_PRESET_FN, HOTKEY_PRESET_FN_LEFT_SHIFT, HOTKEY_PRESET_FN_SPACE,
+        HOTKEY_PRESET_OPT_LEFT_SHIFT, HOTKEY_PRESET_OPT_SPACE,
+    };
+    use yap_core::config::AppConfig;
+    use yap_scenes::shortcut_rules::ShortcutBinding;
+
+    #[test]
+    fn hotkey_preset_id_maps_supported_bindings() {
+        assert_eq!(
+            hotkey_preset_id(&ShortcutBinding::new(vec![], "Fn")),
+            HOTKEY_PRESET_FN
+        );
+        assert_eq!(
+            hotkey_preset_id(&ShortcutBinding::new(vec!["Fn".into()], "Space")),
+            HOTKEY_PRESET_FN_SPACE
+        );
+        assert_eq!(
+            hotkey_preset_id(&ShortcutBinding::new(vec!["Fn".into()], "LeftShift")),
+            HOTKEY_PRESET_FN_LEFT_SHIFT
+        );
+        assert_eq!(
+            hotkey_preset_id(&ShortcutBinding::new(vec!["Option".into()], "Space")),
+            HOTKEY_PRESET_OPT_SPACE
+        );
+        assert_eq!(
+            hotkey_preset_id(&ShortcutBinding::new(vec!["Option".into()], "LeftShift")),
+            HOTKEY_PRESET_OPT_LEFT_SHIFT
+        );
+        assert_eq!(
+            hotkey_preset_id(&ShortcutBinding::new(vec!["Command".into()], "K")),
+            ""
+        );
+    }
+
+    #[test]
+    fn assign_hotkey_preset_swaps_on_conflict() {
+        let mut cfg = AppConfig::default();
+        let ask_before = cfg.hotkeys.ask.clone();
+        let fn_binding = hotkey_preset_binding(HOTKEY_PRESET_FN).expect("fn preset");
+
+        assign_hotkey_preset(&mut cfg, HotkeySlot::Ask, fn_binding.clone());
+
+        assert_eq!(cfg.hotkeys.ask, fn_binding);
+        assert_eq!(cfg.hotkeys.dictation, ask_before);
+    }
 }

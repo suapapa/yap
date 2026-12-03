@@ -1498,7 +1498,9 @@
     "homeGuideHint": "어디서든 이 단축키로 받아쓰기, Ask, 번역을 시작할 수 있습니다.",
     "restoreDefault": "기본값 복원",
     "restoreAllDefaults": "전체 기본값 복원",
-    "dictationPreset": "받아쓰기 프리셋",
+    "dictationPreset": "받아쓰기 단축키",
+    "askShortcut": "무엇이든 물어보기 단축키",
+    "translateShortcut": "번역 단축키",
     "currentCombo": "현재"
   },
   "generalPane": {

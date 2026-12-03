@@ -29,10 +29,14 @@ pub struct NativeRoleMap {
     pub fn_only: Option<HotkeyRole>,
     pub fn_space: Option<HotkeyRole>,
     pub fn_left_shift: Option<HotkeyRole>,
+    /// `Option+LeftShift` cannot use Carbon/`global-hotkey` (Shift is a modifier key),
+    /// so it rides the same `CGEventTap` as the Fn chords.
+    pub option_left_shift: Option<HotkeyRole>,
 }
 
-/// Manages the macOS `CGEventTap` for `Fn`, `Fn+Space`, and `Fn+LeftShift` shortcuts.
-/// Standard shortcuts (`Cmd+...`, `Option+...`) are registered on the main thread via
+/// Manages the macOS `CGEventTap` for `Fn`, `Fn+Space`, `Fn+LeftShift`, and
+/// `Option+LeftShift` shortcuts.
+/// Standard shortcuts (`Cmd+...`, `Option+Space`, …) are registered on the main thread via
 /// `global_hotkey::GlobalHotKeyManager` in `yap-app`.
 pub struct NativeHotkeyController {
     native_roles: Arc<Mutex<NativeRoleMap>>,
@@ -94,6 +98,16 @@ fn assign_native_role(
             native.fn_left_shift = Some(role);
             return true;
         }
+    }
+    if binding.modifiers.len() == 1
+        && matches!(
+            binding.modifiers[0].to_ascii_lowercase().as_str(),
+            "option" | "alt" | "leftoption" | "leftalt"
+        )
+        && p == "leftshift"
+    {
+        native.option_left_shift = Some(role);
+        return true;
     }
     false
 }
@@ -158,7 +172,36 @@ fn parse_code(primary: &str) -> Option<Code> {
         "/" | "slash" => Some(Code::Slash),
         "." | "period" => Some(Code::Period),
         "," | "comma" => Some(Code::Comma),
+        "leftshift" | "shiftleft" => Some(Code::ShiftLeft),
+        "rightshift" | "shiftright" => Some(Code::ShiftRight),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_native_binding, parse_global_hotkey};
+    use yap_scenes::shortcut_rules::ShortcutBinding;
+
+    #[test]
+    fn option_left_shift_is_native_not_global() {
+        let binding = ShortcutBinding::new(vec!["Option".into()], "LeftShift");
+        assert!(is_native_binding(&binding));
+        assert!(parse_global_hotkey(&binding).is_none());
+    }
+
+    #[test]
+    fn option_space_uses_global_hotkey() {
+        let binding = ShortcutBinding::new(vec!["Option".into()], "Space");
+        assert!(!is_native_binding(&binding));
+        assert!(parse_global_hotkey(&binding).is_some());
+    }
+
+    #[test]
+    fn parse_global_hotkey_skips_native_fn_left_shift() {
+        let binding = ShortcutBinding::new(vec!["Fn".into()], "LeftShift");
+        assert!(is_native_binding(&binding));
+        assert!(parse_global_hotkey(&binding).is_none());
     }
 }
 
@@ -175,6 +218,7 @@ mod macos_native {
     const KCG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
     const KCG_EVENT_FLAG_MASK_SECONDARY_FN: u64 = 0x0080_0000;
     const KCG_EVENT_FLAG_MASK_SHIFT: u64 = 0x0002_0000;
+    const KCG_EVENT_FLAG_MASK_ALTERNATE: u64 = 0x0008_0000;
     const KEYCODE_SPACE: i64 = 49;
 
     struct TapContext {
@@ -182,7 +226,31 @@ mod macos_native {
         roles: Arc<Mutex<NativeRoleMap>>,
         on_event: Arc<dyn Fn(HotkeyEvent) + Send + Sync>,
         fn_down: bool,
+        option_down: bool,
         active_role: Option<HotkeyRole>,
+    }
+
+    fn press_role(ctx: &mut TapContext, role: HotkeyRole) {
+        if let Some(prev) = ctx.active_role.take() {
+            (ctx.on_event)(HotkeyEvent {
+                role: prev,
+                state: HotkeyTriggerState::Released,
+            });
+        }
+        ctx.active_role = Some(role);
+        (ctx.on_event)(HotkeyEvent {
+            role,
+            state: HotkeyTriggerState::Pressed,
+        });
+    }
+
+    fn release_active(ctx: &mut TapContext) {
+        if let Some(role) = ctx.active_role.take() {
+            (ctx.on_event)(HotkeyEvent {
+                role,
+                state: HotkeyTriggerState::Released,
+            });
+        }
     }
 
     #[link(name = "CoreGraphics", kind = "framework")]
@@ -239,6 +307,7 @@ mod macos_native {
         let flags = unsafe { CGEventGetFlags(event) };
         let fn_now = (flags & KCG_EVENT_FLAG_MASK_SECONDARY_FN) != 0;
         let shift_now = (flags & KCG_EVENT_FLAG_MASK_SHIFT) != 0;
+        let option_now = (flags & KCG_EVENT_FLAG_MASK_ALTERNATE) != 0;
         let roles = crate::error::recover_mutex(&ctx.roles, "native_roles").clone();
 
         match event_type {
@@ -246,33 +315,45 @@ mod macos_native {
                 if fn_now && !ctx.fn_down {
                     ctx.fn_down = true;
                     if let Some(role) = roles.fn_only {
-                        ctx.active_role = Some(role);
-                        (ctx.on_event)(HotkeyEvent {
-                            role,
-                            state: HotkeyTriggerState::Pressed,
-                        });
+                        press_role(ctx, role);
+                    } else if shift_now {
+                        if let Some(role) = roles.fn_left_shift {
+                            press_role(ctx, role);
+                        }
                     }
                 } else if ctx.fn_down && shift_now {
                     if let Some(role) = roles.fn_left_shift {
-                        if let Some(prev) = ctx.active_role.take() {
-                            (ctx.on_event)(HotkeyEvent {
-                                role: prev,
-                                state: HotkeyTriggerState::Released,
-                            });
+                        if ctx.active_role != Some(role) {
+                            press_role(ctx, role);
                         }
-                        ctx.active_role = Some(role);
-                        (ctx.on_event)(HotkeyEvent {
-                            role,
-                            state: HotkeyTriggerState::Pressed,
-                        });
                     }
                 } else if !fn_now && ctx.fn_down {
                     ctx.fn_down = false;
-                    if let Some(role) = ctx.active_role.take() {
-                        (ctx.on_event)(HotkeyEvent {
-                            role,
-                            state: HotkeyTriggerState::Released,
-                        });
+                    if ctx.active_role == roles.fn_only
+                        || ctx.active_role == roles.fn_space
+                        || ctx.active_role == roles.fn_left_shift
+                    {
+                        release_active(ctx);
+                    }
+                }
+
+                if option_now && !ctx.option_down {
+                    ctx.option_down = true;
+                    if shift_now {
+                        if let Some(role) = roles.option_left_shift {
+                            press_role(ctx, role);
+                        }
+                    }
+                } else if ctx.option_down && shift_now {
+                    if let Some(role) = roles.option_left_shift {
+                        if ctx.active_role != Some(role) {
+                            press_role(ctx, role);
+                        }
+                    }
+                } else if !option_now && ctx.option_down {
+                    ctx.option_down = false;
+                    if ctx.active_role == roles.option_left_shift {
+                        release_active(ctx);
                     }
                 }
             }
@@ -281,17 +362,7 @@ mod macos_native {
                 let keycode = unsafe { CGEventGetIntegerValueField(event, 9) };
                 if keycode == KEYCODE_SPACE {
                     if let Some(role) = roles.fn_space {
-                        if let Some(prev) = ctx.active_role.take() {
-                            (ctx.on_event)(HotkeyEvent {
-                                role: prev,
-                                state: HotkeyTriggerState::Released,
-                            });
-                        }
-                        ctx.active_role = Some(role);
-                        (ctx.on_event)(HotkeyEvent {
-                            role,
-                            state: HotkeyTriggerState::Pressed,
-                        });
+                        press_role(ctx, role);
                     }
                 }
             }
@@ -299,12 +370,7 @@ mod macos_native {
                 // SAFETY: `event` is valid for the duration of this callback; field 9 is keycode.
                 let keycode = unsafe { CGEventGetIntegerValueField(event, 9) };
                 if keycode == KEYCODE_SPACE && ctx.active_role == roles.fn_space {
-                    if let Some(role) = ctx.active_role.take() {
-                        (ctx.on_event)(HotkeyEvent {
-                            role,
-                            state: HotkeyTriggerState::Released,
-                        });
-                    }
+                    release_active(ctx);
                 }
             }
             _ => {}
@@ -327,6 +393,7 @@ mod macos_native {
                 roles,
                 on_event,
                 fn_down: false,
+                option_down: false,
                 active_role: None,
             });
             let ctx_ptr = Box::into_raw(ctx);

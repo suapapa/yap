@@ -8,11 +8,12 @@ Yap targets **macOS 13+ (Apple Silicon primary)** and uses direct macOS framewor
 
 Hotkeys are split into two paths because macOS `Fn` combos cannot be registered with `global-hotkey`:
 
-- **Native `CGEventTap` path (`NativeHotkeyController`)**: Handles `Fn`, `Fn+Space`, and `Fn+LeftShift` on a dedicated `std::thread` running `CFRunLoopRun()`.
+- **Native `CGEventTap` path (`NativeHotkeyController`)**: Handles `Fn`, `Fn+Space`, `Fn+LeftShift`, and `Option+LeftShift` on a dedicated `std::thread` running `CFRunLoopRun()`.
   - Listens for `KCG_EVENT_KEY_DOWN`, `KCG_EVENT_KEY_UP`, and `KCG_EVENT_FLAGS_CHANGED`.
+  - `Option+LeftShift` must use this path: Carbon/`global-hotkey` cannot reliably fire when the primary key is Shift (modifier-only chord).
   - Automatically re-enables the tap via `CGEventTapEnable(tap, true)` if macOS disables it due to timeout (`0xFFFF_FFFE`) or user input (`0xFFFF_FFFF`).
   - If `CGEventTapCreate` returns null (missing Input Monitoring / Accessibility permission), it frees `TapContext`, returns a non-fatal error string emitted via `CoreEvent::HotkeyError`, and does **not** panic.
-- **Standard shortcut path (`global-hotkey 0.7`)**: Handles combinations like `Option+Space` or `Cmd+Shift+...` on the **GPUI main thread** in `crates/yap-app/src/main.rs` (`sync_global_hotkeys`). `parse_global_hotkey` returns `None` for native `Fn` bindings so the two systems never double-fire.
+- **Standard shortcut path (`global-hotkey`)**: Handles combinations like `Option+Space` or `Cmd+Shift+...` on the **GPUI main thread** in `crates/yap-app/src/main.rs` (`sync_global_hotkeys`). `parse_global_hotkey` returns `None` for native bindings (`Fn*`, `Option+LeftShift`) so the two systems never double-fire.
 
 ---
 
