@@ -40,7 +40,8 @@ fn resolve_target_scene_id<'a>(
     config.active_scene_id.as_str()
 }
 
-fn prompt_for_scene_id(config: &PersonalizationConfig, scene_id: &str) -> String {
+/// Resolve the prompt template for a scene id (custom → system → builtin fallback).
+pub fn prompt_for_scene_id(config: &PersonalizationConfig, scene_id: &str) -> String {
     if let Some(custom) = config
         .custom_scenes
         .iter()

@@ -8,12 +8,14 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::select::{SearchableVec, SelectState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable as _};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, IconName, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::{BTreeMap, HashSet};
 use yap_core::app_detector::{AppMapping, ContextFamily, InstalledApp};
 use yap_core::config::PolishStyle;
+use yap_core::output::copy_to_clipboard;
+use yap_core::personalization::prompt_for_scene_id;
 use yap_scenes::scenes::{
     import_custom_scenes_json, serialize_custom_scenes, CustomScene, BUILTIN_SCENES,
 };
@@ -264,6 +266,8 @@ pub fn render_personalization(
     let theme = cx.theme().clone();
     let (
         active_scene_id,
+        active_scene_prompt,
+        scene_prompt_peek_open,
         custom_scenes,
         context_enabled,
         mappings,
@@ -275,6 +279,10 @@ pub fn render_personalization(
         test_preview,
         active_scene_label,
         select_scene_label,
+        peek_prompt_label,
+        hide_prompt_label,
+        prompt_template_label,
+        copy_prompt_label,
         import_label,
         export_label,
         my_scenes,
@@ -293,6 +301,9 @@ pub fn render_personalization(
     ) = {
         let s = state_entity.read(cx);
         let active_scene_id = s.config.personalization.active_scene_id.clone();
+        let scene_prompt_peek_open = s.scene_prompt_peek_open;
+        let active_scene_prompt = scene_prompt_peek_open
+            .then(|| prompt_for_scene_id(&s.config.personalization, &active_scene_id));
         let custom_scenes = s.config.personalization.custom_scenes.clone();
         let active_name = custom_scenes
             .iter()
@@ -319,6 +330,8 @@ pub fn render_personalization(
             .collect();
         (
             active_scene_id,
+            active_scene_prompt,
+            scene_prompt_peek_open,
             custom_scenes,
             s.config.personalization.context_adaptation_enabled,
             s.app_mappings.clone(),
@@ -331,6 +344,10 @@ pub fn render_personalization(
             s.i18n
                 .t_args("scenes.activeScene", &[("name", &active_name)]),
             s.i18n.t("scenes.selectScene"),
+            s.i18n.t("scenes.peekPrompt"),
+            s.i18n.t("scenes.hidePrompt"),
+            s.i18n.t("scenes.promptTemplate"),
+            s.i18n.t("scenes.copyPrompt"),
             s.i18n.t("scenes.import"),
             s.i18n.t("scenes.export"),
             s.i18n.t("scenes.myScenes"),
@@ -489,7 +506,89 @@ pub fn render_personalization(
                                     }),
                             ),
                     )
-                    .child(choice_select_row(select_scene_label, &inputs.active_scene))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .w_full()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(choice_select_row(
+                                        select_scene_label,
+                                        &inputs.active_scene,
+                                    )),
+                            )
+                            .child({
+                                let ent = state_entity.clone();
+                                let peek_open = scene_prompt_peek_open;
+                                let tooltip = if peek_open {
+                                    hide_prompt_label
+                                } else {
+                                    peek_prompt_label
+                                };
+                                Button::new("peek-active-scene-prompt")
+                                    .icon(if peek_open {
+                                        IconName::EyeOff
+                                    } else {
+                                        IconName::Eye
+                                    })
+                                    .tooltip(tooltip.clone())
+                                    .accessibility_label(tooltip)
+                                    .small()
+                                    .outline()
+                                    .flex_shrink_0()
+                                    .on_click(move |_, _, cx| {
+                                        ent.update(cx, |st, cx| {
+                                            st.scene_prompt_peek_open = !st.scene_prompt_peek_open;
+                                            cx.notify();
+                                        });
+                                    })
+                            }),
+                    )
+                    .when_some(active_scene_prompt, |el, prompt| {
+                        el.child(
+                            v_flex()
+                                .gap_2()
+                                .w_full()
+                                .min_w_0()
+                                .p_3()
+                                .rounded_md()
+                                .bg(theme.background)
+                                .border_1()
+                                .border_color(theme.border)
+                                .child(
+                                    h_flex()
+                                        .w_full()
+                                        .justify_between()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(muted_label(prompt_template_label, &theme))
+                                        .child({
+                                            let prompt_copy = prompt.clone();
+                                            Button::new("copy-active-scene-prompt")
+                                                .icon(IconName::Copy)
+                                                .tooltip(copy_prompt_label.clone())
+                                                .accessibility_label(copy_prompt_label)
+                                                .small()
+                                                .ghost()
+                                                .on_click(move |_, _, _| {
+                                                    let _ = copy_to_clipboard(&prompt_copy);
+                                                })
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .min_w_0()
+                                        .text_sm()
+                                        .text_color(theme.foreground)
+                                        .child(prompt),
+                                ),
+                        )
+                    })
                     .when(!custom_scenes.is_empty(), |el| {
                         el.child(muted_label(my_scenes, &theme)).child(
                             v_flex().gap_2().children(custom_scenes.into_iter().map(|cs| {

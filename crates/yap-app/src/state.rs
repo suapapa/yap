@@ -96,6 +96,8 @@ pub struct AppState {
     pub stt_test_status: Option<Result<String, String>>,
     pub llm_test_status: Option<Result<String, String>>,
     pub scene_preview_output: Option<Result<String, String>>,
+    /// Whether the active-scene prompt peek panel is open on Personalization.
+    pub scene_prompt_peek_open: bool,
     pub status_banner: Option<String>,
 }
 
@@ -137,6 +139,7 @@ impl AppState {
             stt_test_status: None,
             llm_test_status: None,
             scene_preview_output: None,
+            scene_prompt_peek_open: false,
             status_banner: None,
         }
     }

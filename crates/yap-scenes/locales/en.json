@@ -876,6 +876,8 @@
     "pro": "PRO",
     "upgradeToUse": "Upgrade to Pro to use this scene pack.",
     "promptTemplate": "Prompt Template",
+    "peekPrompt": "Peek prompt",
+    "hidePrompt": "Hide prompt",
     "copyPrompt": "Copy prompt",
     "copied": "Copied",
     "dictionaryTerms": "Dictionary Terms ({{count}})",

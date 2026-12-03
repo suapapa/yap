@@ -876,6 +876,8 @@
     "pro": "PRO",
     "upgradeToUse": "이 씬 팩을 사용하려면 Pro로 업그레이드하세요.",
     "promptTemplate": "프롬프트 템플릿",
+    "peekPrompt": "프롬프트 엿보기",
+    "hidePrompt": "프롬프트 숨기기",
     "copyPrompt": "프롬프트 복사",
     "copied": "복사됨",
     "dictionaryTerms": "사전 용어 ({{count}})",

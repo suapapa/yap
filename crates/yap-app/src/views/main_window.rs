@@ -26,10 +26,6 @@ const SIDEBAR_WIDTH: Pixels = px(220.);
 const SIDEBAR_TITLEBAR_HEIGHT: Pixels = px(42.);
 #[cfg(not(target_os = "macos"))]
 const SIDEBAR_TITLEBAR_HEIGHT: Pixels = px(12.);
-#[cfg(target_os = "macos")]
-const CONTENT_TITLEBAR_HEIGHT: Pixels = px(34.);
-#[cfg(not(target_os = "macos"))]
-const CONTENT_TITLEBAR_HEIGHT: Pixels = px(0.);
 
 pub struct MainWindowView {
     pub state: Entity<AppState>,
@@ -442,19 +438,14 @@ impl Render for MainWindowView {
                     ),
             )
             .child(
+                // Content fills to the window top; window drag stays on the nav
+                // sidebar titlebar strip so panels don't reserve empty chrome.
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .h_full()
                     .overflow_hidden()
                     .bg(theme.background)
-                    .when(!is_fullscreen, |el| {
-                        el.child(self.render_titlebar_drag_strip(
-                            "content-titlebar-drag",
-                            CONTENT_TITLEBAR_HEIGHT,
-                            cx,
-                        ))
-                    })
                     .child(
                         div()
                             .flex_1()
@@ -473,9 +464,8 @@ impl Render for MainWindowView {
                                     .min_w_0()
                                     .overflow_y_scrollbar()
                                     .px_6()
+                                    .pt_6()
                                     .pb_6()
-                                    .when(is_fullscreen, |el| el.pt_6())
-                                    .when(!is_fullscreen, |el| el.pt_2())
                                     .child(match other {
                                         ActiveTab::Home => {
                                             render_home(&self.state, cx).into_any_element()
