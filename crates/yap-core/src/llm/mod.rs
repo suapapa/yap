@@ -52,6 +52,8 @@ pub struct AskRequest {
 
 use std::sync::Arc;
 
+pub const LLM_USER_AGENT: &str = concat!("Yap/", env!("CARGO_PKG_VERSION"));
+
 pub type ChunkCallback = Arc<dyn Fn(&str) + Send + Sync>;
 
 #[async_trait]

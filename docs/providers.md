@@ -65,6 +65,7 @@ Presets are declared in `LLM_PRESETS` (`crates/yap-core/src/config.rs`) and hand
 Protocol behavior in `crates/yap-core/src/llm/openai.rs`:
 - **OpenAI-compatible** (all except Claude): POST `<base_url>/chat/completions` (unless `base_url` already ends with `/chat/completions`). `polish()` sends `stream: false`; `ask_stream()` sends `stream: true` and parses SSE `data:` frames (`choices[0].delta.content`).
 - **Anthropic Claude** (`provider == "claude"` or `base_url` contains `api.anthropic.com`): POST `<base_url>/messages` with `x-api-key` and `anthropic-version: 2023-06-01`. `ask_stream()` currently performs a non-streaming request and forwards the full text in one `on_chunk` callback.
+- **Client identification**: All LLM requests send `User-Agent: Yap/<version>` (`LLM_USER_AGENT`), and OpenRouter requests additionally send `X-Title: Yap/<version>`.
 
 ### Adding a New LLM Provider
 1. Add an `LlmProviderPreset` to `LLM_PRESETS` in `crates/yap-core/src/config.rs`.

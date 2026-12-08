@@ -59,7 +59,7 @@ brew install --cask yap
 업데이트:
 
 ```sh
-brew upgrade --cask yap
+brew upgrade --cask suapapa/tools/yap
 ```
 
 신뢰 목록 확인·철회:
