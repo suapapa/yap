@@ -8,14 +8,16 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::select::{SearchableVec, SelectState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, IconName, Sizable as _};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, IconName, Sizable as _, Theme};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::{BTreeMap, HashSet};
 use yap_core::app_detector::{AppMapping, ContextFamily, InstalledApp};
 use yap_core::config::PolishStyle;
 use yap_core::output::copy_to_clipboard;
-use yap_core::personalization::{prompt_for_scene_id, style_instruction};
+use yap_core::personalization::{
+    prompt_for_context_family, prompt_for_scene_id, style_instruction,
+};
 use yap_scenes::scenes::{
     import_custom_scenes_json, serialize_custom_scenes, CustomScene, BUILTIN_SCENES,
 };
@@ -69,6 +71,82 @@ pub fn build_scene_items(state_entity: &Entity<AppState>, cx: &App) -> Vec<Choic
         .collect();
     items.extend(custom.into_iter().map(|sc| choice_item(sc.id, sc.name)));
     items
+}
+
+fn prompt_peek_button(
+    id: &'static str,
+    peek_open: bool,
+    peek_label: String,
+    hide_label: String,
+    state_entity: Entity<AppState>,
+    on_toggle: impl Fn(&mut AppState) + 'static,
+) -> Button {
+    let tooltip = if peek_open { hide_label } else { peek_label };
+    Button::new(id)
+        .icon(if peek_open {
+            IconName::EyeOff
+        } else {
+            IconName::Eye
+        })
+        .tooltip(tooltip.clone())
+        .accessibility_label(tooltip)
+        .small()
+        .outline()
+        .flex_shrink_0()
+        .on_click(move |_, _, cx| {
+            state_entity.update(cx, |st, cx| {
+                on_toggle(st);
+                cx.notify();
+            });
+        })
+}
+
+fn prompt_peek_card(
+    copy_button_id: &'static str,
+    header_label: String,
+    copy_label: String,
+    prompt: String,
+    theme: &Theme,
+) -> Div {
+    v_flex()
+        .gap_2()
+        .w_full()
+        .min_w_0()
+        .p_3()
+        .rounded_md()
+        .bg(theme.background)
+        .border_1()
+        .border_color(theme.border)
+        .child(
+            h_flex()
+                .w_full()
+                .justify_between()
+                .items_center()
+                .gap_2()
+                .child(muted_label(header_label, theme))
+                .child(
+                    Button::new(copy_button_id)
+                        .icon(IconName::Copy)
+                        .tooltip(copy_label.clone())
+                        .accessibility_label(copy_label)
+                        .small()
+                        .ghost()
+                        .on_click({
+                            let prompt_copy = prompt.clone();
+                            move |_, _, _| {
+                                let _ = copy_to_clipboard(&prompt_copy);
+                            }
+                        }),
+                ),
+        )
+        .child(
+            div()
+                .w_full()
+                .min_w_0()
+                .text_sm()
+                .text_color(theme.foreground)
+                .child(prompt),
+        )
 }
 
 fn active_scene_display_name(
@@ -275,12 +353,21 @@ pub fn render_personalization(
     cx: &mut App,
 ) -> impl IntoElement {
     let theme = cx.theme().clone();
+    let selected_family = inputs
+        .mapping_family
+        .read(cx)
+        .selected_value()
+        .map_or(ContextFamily::WorkChat, |id| {
+            ContextFamily::from_db(id.as_str())
+        });
     let (
         active_scene_id,
         active_scene_prompt,
         scene_prompt_peek_open,
         polish_style_prompt,
         polish_style_prompt_peek_open,
+        context_family_prompt,
+        context_family_prompt_peek_open,
         custom_scenes,
         context_enabled,
         mappings,
@@ -324,6 +411,9 @@ pub fn render_personalization(
                 &s.config.personalization.custom_prompt,
             )
         });
+        let context_family_prompt_peek_open = s.context_family_prompt_peek_open;
+        let context_family_prompt = context_family_prompt_peek_open
+            .then(|| prompt_for_context_family(&s.config.personalization, selected_family));
         let custom_scenes = s.config.personalization.custom_scenes.clone();
         let active_name = active_scene_display_name(&active_scene_id, &custom_scenes, &s.i18n);
         let preview_view = s.scene_preview_output.as_ref().map(|res| match res {
@@ -343,6 +433,8 @@ pub fn render_personalization(
             scene_prompt_peek_open,
             polish_style_prompt,
             polish_style_prompt_peek_open,
+            context_family_prompt,
+            context_family_prompt_peek_open,
             custom_scenes,
             s.config.personalization.context_adaptation_enabled,
             s.app_mappings.clone(),
@@ -376,6 +468,10 @@ pub fn render_personalization(
             s.installed_apps.clone(),
         )
     };
+    let selected_family_label = family_labels
+        .get(&selected_family)
+        .cloned()
+        .unwrap_or_else(|| selected_family.display_name().to_string());
 
     let mut grouped: BTreeMap<ContextFamily, Vec<AppMapping>> = BTreeMap::new();
     for mapping in mappings {
@@ -405,75 +501,26 @@ pub fn render_personalization(
                                         &inputs.polish_style,
                                     )),
                             )
-                            .child({
-                                let ent = state_entity.clone();
-                                let peek_open = polish_style_prompt_peek_open;
-                                let tooltip = if peek_open {
-                                    hide_prompt_label.clone()
-                                } else {
-                                    peek_prompt_label.clone()
-                                };
-                                Button::new("peek-polish-style-prompt")
-                                    .icon(if peek_open {
-                                        IconName::EyeOff
-                                    } else {
-                                        IconName::Eye
-                                    })
-                                    .tooltip(tooltip.clone())
-                                    .accessibility_label(tooltip)
-                                    .small()
-                                    .outline()
-                                    .flex_shrink_0()
-                                    .on_click(move |_, _, cx| {
-                                        ent.update(cx, |st, cx| {
-                                            st.polish_style_prompt_peek_open =
-                                                !st.polish_style_prompt_peek_open;
-                                            cx.notify();
-                                        });
-                                    })
-                            }),
+                            .child(prompt_peek_button(
+                                "peek-polish-style-prompt",
+                                polish_style_prompt_peek_open,
+                                peek_prompt_label.clone(),
+                                hide_prompt_label.clone(),
+                                state_entity.clone(),
+                                |st| {
+                                    st.polish_style_prompt_peek_open =
+                                        !st.polish_style_prompt_peek_open;
+                                },
+                            )),
                     )
                     .when_some(polish_style_prompt, |el, prompt| {
-                        el.child(
-                            v_flex()
-                                .gap_2()
-                                .w_full()
-                                .min_w_0()
-                                .p_3()
-                                .rounded_md()
-                                .bg(theme.background)
-                                .border_1()
-                                .border_color(theme.border)
-                                .child(
-                                    h_flex()
-                                        .w_full()
-                                        .justify_between()
-                                        .items_center()
-                                        .gap_2()
-                                        .child(muted_label(prompt_template_label.clone(), &theme))
-                                        .child({
-                                            let prompt_copy = prompt.clone();
-                                            let copy_label = copy_prompt_label.clone();
-                                            Button::new("copy-polish-style-prompt")
-                                                .icon(IconName::Copy)
-                                                .tooltip(copy_label.clone())
-                                                .accessibility_label(copy_label)
-                                                .small()
-                                                .ghost()
-                                                .on_click(move |_, _, _| {
-                                                    let _ = copy_to_clipboard(&prompt_copy);
-                                                })
-                                        }),
-                                )
-                                .child(
-                                    div()
-                                        .w_full()
-                                        .min_w_0()
-                                        .text_sm()
-                                        .text_color(theme.foreground)
-                                        .child(prompt),
-                                ),
-                        )
+                        el.child(prompt_peek_card(
+                            "copy-polish-style-prompt",
+                            prompt_template_label.clone(),
+                            copy_prompt_label.clone(),
+                            prompt,
+                            &theme,
+                        ))
                     })
                     .child(muted_label(personal_instructions, &theme))
                     .child(Input::new(&inputs.personal_prompt))
@@ -616,73 +663,25 @@ pub fn render_personalization(
                                         &inputs.active_scene,
                                     )),
                             )
-                            .child({
-                                let ent = state_entity.clone();
-                                let peek_open = scene_prompt_peek_open;
-                                let tooltip = if peek_open {
-                                    hide_prompt_label
-                                } else {
-                                    peek_prompt_label
-                                };
-                                Button::new("peek-active-scene-prompt")
-                                    .icon(if peek_open {
-                                        IconName::EyeOff
-                                    } else {
-                                        IconName::Eye
-                                    })
-                                    .tooltip(tooltip.clone())
-                                    .accessibility_label(tooltip)
-                                    .small()
-                                    .outline()
-                                    .flex_shrink_0()
-                                    .on_click(move |_, _, cx| {
-                                        ent.update(cx, |st, cx| {
-                                            st.scene_prompt_peek_open = !st.scene_prompt_peek_open;
-                                            cx.notify();
-                                        });
-                                    })
-                            }),
+                            .child(prompt_peek_button(
+                                "peek-active-scene-prompt",
+                                scene_prompt_peek_open,
+                                peek_prompt_label.clone(),
+                                hide_prompt_label.clone(),
+                                state_entity.clone(),
+                                |st| {
+                                    st.scene_prompt_peek_open = !st.scene_prompt_peek_open;
+                                },
+                            )),
                     )
                     .when_some(active_scene_prompt, |el, prompt| {
-                        el.child(
-                            v_flex()
-                                .gap_2()
-                                .w_full()
-                                .min_w_0()
-                                .p_3()
-                                .rounded_md()
-                                .bg(theme.background)
-                                .border_1()
-                                .border_color(theme.border)
-                                .child(
-                                    h_flex()
-                                        .w_full()
-                                        .justify_between()
-                                        .items_center()
-                                        .gap_2()
-                                        .child(muted_label(prompt_template_label, &theme))
-                                        .child({
-                                            let prompt_copy = prompt.clone();
-                                            Button::new("copy-active-scene-prompt")
-                                                .icon(IconName::Copy)
-                                                .tooltip(copy_prompt_label.clone())
-                                                .accessibility_label(copy_prompt_label)
-                                                .small()
-                                                .ghost()
-                                                .on_click(move |_, _, _| {
-                                                    let _ = copy_to_clipboard(&prompt_copy);
-                                                })
-                                        }),
-                                )
-                                .child(
-                                    div()
-                                        .w_full()
-                                        .min_w_0()
-                                        .text_sm()
-                                        .text_color(theme.foreground)
-                                        .child(prompt),
-                                ),
-                        )
+                        el.child(prompt_peek_card(
+                            "copy-active-scene-prompt",
+                            prompt_template_label.clone(),
+                            copy_prompt_label.clone(),
+                            prompt,
+                            &theme,
+                        ))
                     })
                     .when(!custom_scenes.is_empty(), |el| {
                         el.child(muted_label(my_scenes, &theme)).child(
@@ -831,7 +830,18 @@ pub fn render_personalization(
                                         div()
                                             .w(px(200.))
                                             .child(choice_select(&inputs.mapping_family)),
-                                    ),
+                                    )
+                                    .child(prompt_peek_button(
+                                        "peek-context-family-prompt",
+                                        context_family_prompt_peek_open,
+                                        peek_prompt_label,
+                                        hide_prompt_label,
+                                        state_entity.clone(),
+                                        |st| {
+                                            st.context_family_prompt_peek_open =
+                                                !st.context_family_prompt_peek_open;
+                                        },
+                                    )),
                             )
                             .child({
                                 let ent = state_entity.clone();
@@ -897,6 +907,15 @@ pub fn render_personalization(
                                     })
                             }),
                     )
+                    .when_some(context_family_prompt, |el, prompt| {
+                        el.child(prompt_peek_card(
+                            "copy-context-family-prompt",
+                            format!("{prompt_template_label} · {selected_family_label}"),
+                            copy_prompt_label,
+                            prompt,
+                            &theme,
+                        ))
+                    })
                     .when(grouped.is_empty(), |el| {
                         el.child(muted_label(no_mappings_label, &theme))
                     })

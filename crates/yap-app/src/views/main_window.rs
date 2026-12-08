@@ -135,6 +135,16 @@ impl MainWindowView {
         )
         .detach();
 
+        cx.subscribe_in(
+            &personalization_inputs.mapping_family,
+            window,
+            |_, _, event: &SelectEvent<SearchableVec<ChoiceItem>>, _, cx| {
+                let SelectEvent::Confirm(_) = event;
+                cx.notify();
+            },
+        )
+        .detach();
+
         cx.observe_in(&state, window, |this, state, window, cx| {
             let (
                 ui_lang,

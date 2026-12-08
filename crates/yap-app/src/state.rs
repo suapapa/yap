@@ -100,6 +100,8 @@ pub struct AppState {
     pub scene_prompt_peek_open: bool,
     /// Whether the polish-style prompt peek panel is open on Personalization.
     pub polish_style_prompt_peek_open: bool,
+    /// Whether the context-family prompt peek panel is open on Personalization.
+    pub context_family_prompt_peek_open: bool,
     pub status_banner: Option<String>,
 }
 
@@ -143,6 +145,7 @@ impl AppState {
             scene_preview_output: None,
             scene_prompt_peek_open: false,
             polish_style_prompt_peek_open: false,
+            context_family_prompt_peek_open: false,
             status_banner: None,
         }
     }

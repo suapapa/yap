@@ -23,21 +23,31 @@ fn resolve_target_scene_id<'a>(
     }
 
     if config.context_adaptation_enabled {
-        if let Some(assigned) = config
-            .family_assignments
-            .iter()
-            .find(|a| a.family == family)
-            .map(|a| a.scene_id.as_str())
-            .filter(|id| !id.is_empty())
-        {
-            return assigned;
-        }
-        if let Some(system_id) = system_scene_id_for_family(family.as_str()) {
-            return system_id;
-        }
+        return scene_id_for_context_family(config, family);
     }
 
     config.active_scene_id.as_str()
+}
+
+fn scene_id_for_context_family(config: &PersonalizationConfig, family: ContextFamily) -> &str {
+    if let Some(assigned) = config
+        .family_assignments
+        .iter()
+        .find(|a| a.family == family)
+        .map(|a| a.scene_id.as_str())
+        .filter(|id| !id.is_empty())
+    {
+        return assigned;
+    }
+    if let Some(system_id) = system_scene_id_for_family(family.as_str()) {
+        return system_id;
+    }
+    config.active_scene_id.as_str()
+}
+
+/// Resolve the prompt template for a context family (explicit assignment → system → active scene).
+pub fn prompt_for_context_family(config: &PersonalizationConfig, family: ContextFamily) -> String {
+    prompt_for_scene_id(config, scene_id_for_context_family(config, family))
 }
 
 /// Resolve the prompt template for a scene id (custom → system → builtin fallback).
@@ -160,5 +170,27 @@ mod tests {
         }];
         let prompt = resolve_scene_prompt(&config, ContextFamily::Document, None);
         assert_eq!(prompt, "Custom voice rules.");
+    }
+
+    #[test]
+    fn prompt_for_context_family_returns_system_prompt_even_when_adaptation_disabled() {
+        let mut config = config_with_active("builtin_meeting_notes");
+        config.context_adaptation_enabled = false;
+        let prompt = prompt_for_context_family(&config, ContextFamily::WorkChat);
+        assert!(prompt.contains("Work chat system mode"));
+    }
+
+    #[test]
+    fn prompt_for_context_family_prefers_explicit_assignment_and_falls_back_for_general() {
+        let mut config = config_with_active("builtin_meeting_notes");
+        config.family_assignments = vec![FamilySceneAssignment {
+            family: ContextFamily::Email,
+            scene_id: "builtin_professional_email".into(),
+        }];
+        let email_prompt = prompt_for_context_family(&config, ContextFamily::Email);
+        assert!(email_prompt.contains("professional email body"));
+
+        let general_prompt = prompt_for_context_family(&config, ContextFamily::General);
+        assert!(general_prompt.contains("meeting notes"));
     }
 }
