@@ -34,42 +34,19 @@ macOS용 **로컬 우선(local-first) 음성 → 텍스트** 데스크톱 앱입
 
 ## 설치 (Homebrew)
 
-Homebrew 6+는 비공식 탭의 Ruby 코드를 평가하기 전에 [tap trust](https://docs.brew.sh/Tap-Trust)가 필요합니다. cask만 신뢰하는 방식을 권장합니다.
-
-```sh
-brew tap suapapa/tools
-brew trust --cask suapapa/tools/yap
-brew install --cask yap
-```
-
-한 줄로도 가능합니다(완전 수식명 설치가 해당 cask만 신뢰합니다).
+Homebrew 6+는 비공식 탭의 Ruby 코드를 평가하기 전에 [tap trust](https://docs.brew.sh/Tap-Trust)가 필요합니다. 해당 cask만 신뢰하는 한 줄 설치를 권장합니다.
 
 ```sh
 brew install --cask suapapa/tools/yap
 ```
 
-탭 전체를 자주 쓰는 경우에만:
-
-```sh
-brew tap suapapa/tools
-brew trust suapapa/tools
-brew install --cask yap
-```
+`/Applications/Yap.app`에 설치됩니다.
 
 업데이트:
 
 ```sh
 brew upgrade --cask suapapa/tools/yap
 ```
-
-신뢰 목록 확인·철회:
-
-```sh
-brew trust
-brew untrust --cask suapapa/tools/yap
-```
-
-`v*` 태그를 push하면 GitHub Actions가 DMG를 빌드·공증하고 [`suapapa/homebrew-tools`](https://github.com/suapapa/homebrew-tools)의 `Casks/yap.rb`를 갱신합니다.
 
 ## 빠르게 실행
 
