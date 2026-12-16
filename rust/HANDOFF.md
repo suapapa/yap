@@ -4,9 +4,9 @@
 - **`crates/yap-scenes`**: Pure Rust domain logic (lifted from `rust/units/scenes-rs` gated by `rust-anything`): built-in & custom scene import/export, shortcut validation rules, keycap label formatting, 20-week activity heatmap, audio waveform scaling, and `ko`/`en` i18n.
 - **`crates/yap-core`**: Tauri-free, cloud-free voice-to-text engine:
   - Local-first defaults: `apple-speech` (macOS `SFSpeechRecognizer`) or `custom-whisper` (`http://localhost:8000/v1`, keyless) for STT; `ollama` (`http://localhost:11434/v1`, keyless) or `local-openai` (LM Studio / llama-server / MLX) for LLM.
-  - BYOK presets kept: OpenAI Whisper, Groq Whisper, Deepgram, AssemblyAI, GLM-ASR, SiliconFlow (STT); OpenAI, Gemini, Claude, Groq, DeepSeek, Zhipu, Moonshot, Qwen, Doubao, SiliconFlow, OpenRouter (LLM) with optional keys stored in macOS Keychain (`io.yap.desktop`).
-  - Local persistence under `directories::ProjectDirs::from("io", "yap", "yap")` (`config.json`, `yap.db`).
-- **`crates/yap-app`**: Native GPUI desktop app built with `gpui-kit = "0.12.0"` (`gpui-component` 0.12.0) + `tray-icon` + `global-hotkey`:
+  - BYOK presets kept: OpenAI Whisper, Groq Whisper, Deepgram, AssemblyAI, GLM-ASR, SiliconFlow (STT); OpenAI, Gemini, Claude, Groq, DeepSeek, Zhipu, Moonshot, Qwen, Doubao, SiliconFlow, OpenRouter (LLM) with optional keys stored in macOS Keychain (`dev.homin.yap`).
+  - Local persistence under `directories::ProjectDirs::from("dev", "homin", "yap")` (`config.json`, `yap.db`).
+- **`crates/yap-app`**: Native GPUI desktop app built with `gpui-kit = "1.0.0"` (`gpui-component` 1.0.0) + `tray-icon` + `global-hotkey`:
   - Main workspace window with 6 views: Home, Models, History, Personalization, Dictionary, Settings.
   - Floating Capsule (`WindowKind::PopUp`) with live 16-bar waveform, timer, and cancel button.
   - Floating Ask Panel (`WindowKind::PopUp`) with streaming Markdown rendering (`TextView::markdown`).

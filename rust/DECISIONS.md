@@ -26,10 +26,10 @@ Context: Q3=1 targets macOS (Apple Silicon) as the primary runtime platform.
 Decision: Implement macOS native `CGEventTap` (`Fn`, `Fn+Space`, `Fn+LeftShift`), `global-hotkey`, `cpal` audio capture, `enigo` + `CGEvent` Unicode typing + `arboard` clipboard output, macOS frontmost `app_detector`, `Apple Speech` (`SFSpeechRecognizer`), `keyring` (`apple-native`), and `tray-icon` menu bar. Degrade gracefully when Accessibility or Input Monitoring permissions are absent.
 Consequences: Clean, panic-free operation on macOS without Linux `xdo` or Windows-only dependencies.
 
-## ADR-005: GPUI + gpui-kit 0.12.0 UI Architecture
+## ADR-005: GPUI + gpui-kit 1.0.0 UI Architecture
 Status: accepted (2026-12-01)
 Context: User requested GPUI and `https://github.com/longbridge/gpui-kit`.
-Decision: Use `gpui-kit = "0.12.0"` (`gpui`, `gpui-base`, `gpui-component`, `gpui-kit-assets`) for the main workspace window, floating Capsule (`WindowKind::PopUp`), and floating Ask panel (`WindowKind::PopUp`). `yap-core` owns a dedicated Tokio runtime and sends `CoreEvent`s to GPUI over `async_channel`.
+Decision: Use `gpui-kit = "1.0.0"` (`gpui`, `gpui-base`, `gpui-component`, `gpui-kit-assets`) for the main workspace window, floating Capsule (`WindowKind::PopUp`), and floating Ask panel (`WindowKind::PopUp`). `yap-core` owns a dedicated Tokio runtime and sends `CoreEvent`s to GPUI over `async_channel`.
 Consequences: Single-process native GPU UI with no executor conflicts between Tokio and GPUI.
 
 ## ADR-006: rust-anything Verification Scope
@@ -41,7 +41,7 @@ Consequences: Verified TS-to-Rust parity for scene import/export logic, plus cle
 ## ADR-007: Local Storage & Keychain Layout
 Status: accepted (2026-12-01)
 Context: App state must persist locally without Tauri's store plugin.
-Decision: Store `config.json` and SQLite `yap.db` under `directories::ProjectDirs::from("io", "yap", "yap")` (atomic config write), and store optional BYOK API keys in macOS Keychain under service `"io.yap.desktop"`. Store optional retry audio as 16kHz mono PCM16 WAV in SQLite (`history_audio`) to avoid C `opusic-c` build complexity.
+Decision: Store `config.json` and SQLite `yap.db` under `directories::ProjectDirs::from("dev", "homin", "yap")` (atomic config write), and store optional BYOK API keys in macOS Keychain under service `"dev.homin.yap"`. On startup, best-effort migrate once from legacy `io.yap.yap` app-data and Keychain service `io.yap.desktop` when the new locations are empty. Store optional retry audio as 16kHz mono PCM16 WAV in SQLite (`history_audio`) to avoid C `opusic-c` build complexity.
 Consequences: Self-contained local persistence with zero C audio codec build issues.
 
 ## ADR-008: Continuous Wave Execution & Verification Bar

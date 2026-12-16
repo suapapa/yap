@@ -1,6 +1,6 @@
 APP_NAME       ?= Yap
 BIN_NAME       ?= yap
-BUNDLE_ID      ?= io.yap.desktop
+BUNDLE_ID      ?= dev.homin.yap
 VERSION        ?= $(shell awk -F'"' '/^version = / { print $$2; exit }' Cargo.toml)
 ARCH           ?= $(shell uname -m)
 

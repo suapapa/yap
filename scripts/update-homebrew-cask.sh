@@ -83,10 +83,10 @@ cask "yap" do
   app "Yap.app"
 
   zap trash: [
-    "~/Library/Application Support/io.yap.yap",
-    "~/Library/Caches/io.yap.yap",
-    "~/Library/Logs/io.yap.yap",
-    "~/Library/Preferences/io.yap.desktop.plist",
+    "~/Library/Application Support/dev.homin.yap",
+    "~/Library/Caches/dev.homin.yap",
+    "~/Library/Logs/dev.homin.yap",
+    "~/Library/Preferences/dev.homin.yap.plist",
   ]
 end
 EOF
@@ -110,10 +110,10 @@ cask "yap" do
   app "Yap.app"
 
   zap trash: [
-    "~/Library/Application Support/io.yap.yap",
-    "~/Library/Caches/io.yap.yap",
-    "~/Library/Logs/io.yap.yap",
-    "~/Library/Preferences/io.yap.desktop.plist",
+    "~/Library/Application Support/dev.homin.yap",
+    "~/Library/Caches/dev.homin.yap",
+    "~/Library/Logs/dev.homin.yap",
+    "~/Library/Preferences/dev.homin.yap.plist",
   ]
 end
 EOF

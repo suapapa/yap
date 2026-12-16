@@ -257,9 +257,17 @@ fn main() {
                                 .is_ok()
                         });
                         if !ask_alive {
-                            if let Ok((h, _)) = open_ask_window(&st_ev, cx) {
-                                *ask_ev.borrow_mut() = Some(h);
-                            }
+                            let ask_store = Rc::clone(&ask_ev);
+                            let task = open_ask_window(&st_ev, cx);
+                            cx.spawn(async move |_cx| {
+                                match task.await {
+                                    Ok((h, _)) => *ask_store.borrow_mut() = Some(h),
+                                    Err(err) => {
+                                        tracing::error!("failed to open ask window: {err:#}")
+                                    }
+                                }
+                            })
+                            .detach();
                         }
                     }
                     CoreEvent::AskChunk { chunk } => {
@@ -369,7 +377,7 @@ fn main_window_options(bounds: Bounds<Pixels>) -> WindowOptions {
 fn open_main_window(
     state: &Entity<AppState>,
     cx: &mut App,
-) -> anyhow::Result<(AnyWindowHandle, Entity<MainWindowView>)> {
+) -> Task<anyhow::Result<(AnyWindowHandle, Entity<MainWindowView>)>> {
     let bounds = Bounds::centered(None, size(px(1040.), px(720.)), cx);
     let options = main_window_options(bounds);
     let st = state.clone();
@@ -390,9 +398,15 @@ fn ensure_main_window(
         .and_then(|h| h.update(cx, |_, w, _| w.activate_window()).ok())
         .is_none();
     if need_open {
-        if let Ok((h, _)) = open_main_window(state, cx) {
-            *main_handle.borrow_mut() = Some(h);
-        }
+        let handle = Rc::clone(main_handle);
+        let task = open_main_window(state, cx);
+        cx.spawn(async move |_cx| {
+            match task.await {
+                Ok((h, _)) => *handle.borrow_mut() = Some(h),
+                Err(err) => tracing::error!("failed to open main window: {err:#}"),
+            }
+        })
+        .detach();
     }
 }
 
@@ -406,9 +420,15 @@ fn ensure_capsule_window(
             .is_ok()
     });
     if !alive {
-        if let Ok((h, _)) = open_capsule_window(state, cx) {
-            *cap_handle.borrow_mut() = Some(h);
-        }
+        let handle = Rc::clone(cap_handle);
+        let task = open_capsule_window(state, cx);
+        cx.spawn(async move |_cx| {
+            match task.await {
+                Ok((h, _)) => *handle.borrow_mut() = Some(h),
+                Err(err) => tracing::error!("failed to open capsule window: {err:#}"),
+            }
+        })
+        .detach();
     }
 }
 
@@ -472,7 +492,7 @@ fn configure_floating_panel(_window: &mut Window, _transparent_pill: bool) {}
 fn open_capsule_window(
     state: &Entity<AppState>,
     cx: &mut App,
-) -> anyhow::Result<(AnyWindowHandle, Entity<CapsuleView>)> {
+) -> Task<anyhow::Result<(AnyWindowHandle, Entity<CapsuleView>)>> {
     let win_w = px(350.);
     let win_h = px(60.);
     let bounds = if let Some(display) = cx.primary_display() {
@@ -496,23 +516,31 @@ fn open_capsule_window(
         ..Default::default()
     };
     let st = state.clone();
-    let mut built = None;
-    let window = cx.open_window(options, |window, cx| {
-        window.set_rem_size(cx.theme().font_size);
-        configure_floating_panel(window, true);
-        let view = cx.new(|cx| CapsuleView::new(st, cx));
-        built = Some(view.clone());
-        view
-    })?;
-    let view =
-        built.ok_or_else(|| anyhow::anyhow!("open_capsule_window build closure did not run"))?;
-    Ok((window.into(), view))
+    let built = Rc::new(RefCell::new(None));
+    let window = cx.open_window(options, {
+        let built = Rc::clone(&built);
+        move |window, cx| {
+            window.set_rem_size(cx.theme().font_size);
+            configure_floating_panel(window, true);
+            let view = cx.new(|cx| CapsuleView::new(st, cx));
+            *built.borrow_mut() = Some(view.clone());
+            view
+        }
+    });
+    cx.spawn(async move |_| {
+        let window = window.await?;
+        let view = built
+            .borrow_mut()
+            .take()
+            .ok_or_else(|| anyhow::anyhow!("open_capsule_window build closure did not run"))?;
+        Ok((window.into(), view))
+    })
 }
 
 fn open_ask_window(
     state: &Entity<AppState>,
     cx: &mut App,
-) -> anyhow::Result<(AnyWindowHandle, Entity<AskPanelView>)> {
+) -> Task<anyhow::Result<(AnyWindowHandle, Entity<AskPanelView>)>> {
     let bounds = Bounds::centered(None, size(px(520.), px(380.)), cx);
     let options = WindowOptions {
         kind: WindowKind::PopUp,

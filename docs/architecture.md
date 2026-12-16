@@ -7,7 +7,7 @@ crates/yap-scenes  (pure domain logic, zero OS/UI/network dependencies)
         ▲
 crates/yap-core    (engine, Tokio runtime, audio, STT/LLM, SQLite, Keychain, macOS FFI)
         ▲
-crates/yap-app     (GPUI + gpui-kit 0.12.0 UI, tray icon, global-hotkey manager)
+crates/yap-app     (GPUI + gpui-kit 1.0.0 UI, tray icon, global-hotkey manager)
 ```
 
 `rust/units/scenes-rs` is excluded from `[workspace].members` in `Cargo.toml` and is kept only as a historical `rust-anything` verification artifact.
@@ -91,14 +91,20 @@ Key transitions and invariants:
 
 ## Local Persistence Layout
 
-All local files live under `directories::ProjectDirs::from("io", "yap", "yap").data_dir()`:
-- On macOS: `~/Library/Application Support/io.yap.yap/`
+All local files live under `directories::ProjectDirs::from("dev", "homin", "yap").data_dir()`:
+- On macOS: `~/Library/Application Support/dev.homin.yap/`
+
+On first launch after the identity rename, Yap migrates once (best-effort):
+- App data: `~/Library/Application Support/io.yap.yap/` → `dev.homin.yap/` (`config.json`, `yap.db`)
+- Keychain: service `io.yap.desktop` → `dev.homin.yap` (accounts `stt:<provider>` / `llm:<provider>`)
+
+Migration skips when the new location already has data, so it never overwrites a newer install.
 
 | Store | Location | Notes |
 | --- | --- | --- |
 | **Config** | `<data_dir>/config.json` | JSON (`AppConfig` with `#[serde(default)]`). Written atomically via `config.json.tmp` + `fs::rename`. |
 | **SQLite DB** | `<data_dir>/yap.db` | Bundled `rusqlite` with `PRAGMA foreign_keys = ON`. |
-| **API Keys** | macOS Keychain | Service `"io.yap.desktop"`, accounts `"stt:<provider>"` and `"llm:<provider>"`. Never written to disk files. |
+| **API Keys** | macOS Keychain | Service `"dev.homin.yap"`, accounts `"stt:<provider>"` and `"llm:<provider>"`. Never written to disk files. |
 
 ### SQLite Tables (`crates/yap-core/src/storage.rs`)
 1. `history`: `id`, `created_at` (RFC 3339 UTC), `context_label`, `context_family`, `provider_kind`, `raw_text`, `polished_text`, `language`, `duration_ms`, `mode`, `answer_text`, `output_status`, `output_error`.

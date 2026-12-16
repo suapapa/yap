@@ -30,7 +30,7 @@ grep -REin --include='*.rs' --include='Cargo.toml' 'opentypeless\.com|better-aut
 
 ## macOS Packaging & Distribution
 
-Bundle identifiers and version come from `Makefile` and root `Cargo.toml` (`APP_NAME=Yap`, `BIN_NAME=yap`, `BUNDLE_ID=io.yap.desktop`, `VERSION=0.1.0`):
+Bundle identifiers and version come from `Makefile` and root `Cargo.toml` (`APP_NAME=Yap`, `BIN_NAME=yap`, `BUNDLE_ID=dev.homin.yap`, `VERSION=0.1.0`):
 
 ```sh
 make app          # Build release binary, assemble dist/Yap.app, lint Info.plist, codesign & verify
@@ -49,7 +49,7 @@ make clean-all    # Remove dist/ and Cargo target/
 2. Fallback: first `Apple Development: ...` certificate (uses `--options runtime --timestamp`)
 3. Fallback: ad-hoc `-` signature (local development only)
 
-Changing between Development and Developer ID (or Team IDs) invalidates existing Accessibility / Input Monitoring grants for `io.yap.desktop`. Reset with `tccutil reset Accessibility|ListenEvent io.yap.desktop` and re-allow in System Settings — see [`macos-platform.md`](macos-platform.md#signing-certificate-changes--stale-tcc).
+Changing between Development and Developer ID (or Team IDs) invalidates existing Accessibility / Input Monitoring grants for `dev.homin.yap`. Reset with `tccutil reset Accessibility|ListenEvent dev.homin.yap` and re-allow in System Settings — see [`macos-platform.md`](macos-platform.md#signing-certificate-changes--stale-tcc).
 
 `make notarize` verifies Developer ID signing with `codesign -dvv` (not `-dv`). On recent macOS, `-dv` no longer prints `Authority=` lines, which previously caused a false "not signed with Developer ID" failure in CI after a successful codesign.
 

@@ -4,9 +4,16 @@ use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use yap_scenes::scenes::CustomScene;
 use yap_scenes::shortcut_rules::ShortcutBinding;
+
+/// Pre-rename data directory (`ProjectDirs::from("io", "yap", "yap")`).
+const LEGACY_DATA_QUALIFIER: (&str, &str, &str) = ("io", "yap", "yap");
+/// Current data directory (`ProjectDirs::from("dev", "homin", "yap")`).
+const DATA_QUALIFIER: (&str, &str, &str) = ("dev", "homin", "yap");
+/// Durable files that must move when renaming the app identity.
+const LEGACY_DATA_FILES: &[&str] = &["config.json", "yap.db"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -391,11 +398,110 @@ pub const LLM_PRESETS: &[LlmProviderPreset] = &[
 ];
 
 pub fn app_data_dir() -> Result<PathBuf, AppError> {
-    let dirs = ProjectDirs::from("io", "yap", "yap")
+    migrate_legacy_app_data_dir();
+    let (qualifier, org, app) = DATA_QUALIFIER;
+    let dirs = ProjectDirs::from(qualifier, org, app)
         .ok_or_else(|| AppError::Config("Could not resolve application data directory".into()))?;
     let dir = dirs.data_dir().to_path_buf();
     fs::create_dir_all(&dir).map_err(|e| AppError::Config(e.to_string()))?;
     Ok(dir)
+}
+
+/// One-shot move of `~/Library/Application Support/io.yap.yap` → `dev.homin.yap`.
+/// Best-effort: failures are logged and do not block startup.
+fn migrate_legacy_app_data_dir() {
+    let Some(old_dirs) = ProjectDirs::from(
+        LEGACY_DATA_QUALIFIER.0,
+        LEGACY_DATA_QUALIFIER.1,
+        LEGACY_DATA_QUALIFIER.2,
+    ) else {
+        return;
+    };
+    let Some(new_dirs) = ProjectDirs::from(DATA_QUALIFIER.0, DATA_QUALIFIER.1, DATA_QUALIFIER.2)
+    else {
+        return;
+    };
+    if let Err(err) = migrate_app_data_dir(old_dirs.data_dir(), new_dirs.data_dir()) {
+        tracing::warn!("legacy app-data migration skipped: {err}");
+    }
+}
+
+/// Move durable app files from `old_dir` into `new_dir` when the new location
+/// does not already have them. Prefer a whole-directory rename; fall back to
+/// per-file rename/copy.
+pub(crate) fn migrate_app_data_dir(old_dir: &Path, new_dir: &Path) -> Result<(), AppError> {
+    if !old_dir.exists() || old_dir == new_dir {
+        return Ok(());
+    }
+    let new_has_data = LEGACY_DATA_FILES
+        .iter()
+        .any(|name| new_dir.join(name).is_file());
+    if new_has_data {
+        return Ok(());
+    }
+    let old_has_data = LEGACY_DATA_FILES
+        .iter()
+        .any(|name| old_dir.join(name).is_file());
+    if !old_has_data {
+        return Ok(());
+    }
+
+    if !new_dir.exists() {
+        if let Some(parent) = new_dir.parent() {
+            fs::create_dir_all(parent).map_err(|e| AppError::Config(e.to_string()))?;
+        }
+        match fs::rename(old_dir, new_dir) {
+            Ok(()) => {
+                tracing::info!(
+                    "migrated app data {} → {}",
+                    old_dir.display(),
+                    new_dir.display()
+                );
+                return Ok(());
+            }
+            Err(err) => {
+                tracing::warn!(
+                    "app-data rename {} → {} failed ({err}); copying files instead",
+                    old_dir.display(),
+                    new_dir.display()
+                );
+            }
+        }
+    }
+
+    fs::create_dir_all(new_dir).map_err(|e| AppError::Config(e.to_string()))?;
+    for name in LEGACY_DATA_FILES {
+        let src = old_dir.join(name);
+        let dst = new_dir.join(name);
+        if !src.is_file() || dst.exists() {
+            continue;
+        }
+        move_file(&src, &dst)?;
+    }
+    tracing::info!(
+        "migrated app data files from {} to {}",
+        old_dir.display(),
+        new_dir.display()
+    );
+    // Best-effort cleanup of an emptied legacy directory.
+    if fs::read_dir(old_dir)
+        .map(|mut entries| entries.next().is_none())
+        .unwrap_or(false)
+    {
+        let _ = fs::remove_dir(old_dir);
+    }
+    Ok(())
+}
+
+fn move_file(src: &Path, dst: &Path) -> Result<(), AppError> {
+    match fs::rename(src, dst) {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            fs::copy(src, dst).map_err(|e| AppError::Config(e.to_string()))?;
+            fs::remove_file(src).map_err(|e| AppError::Config(e.to_string()))?;
+            Ok(())
+        }
+    }
 }
 
 pub fn config_path() -> Result<PathBuf, AppError> {
@@ -424,6 +530,7 @@ pub fn save_config(config: &AppConfig) -> Result<(), AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
     fn default_config_is_local_first_without_cloud() {
@@ -433,5 +540,65 @@ mod tests {
         assert!(cfg.llm_base_url.contains("localhost:11434"));
         assert!(!STT_PRESETS.iter().any(|p| p.id == "cloud"));
         assert!(!LLM_PRESETS.iter().any(|p| p.id == "cloud"));
+    }
+
+    fn temp_pair(label: &str) -> (PathBuf, PathBuf) {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("yap-migrate-{label}-{stamp}"));
+        let old = root.join("io.yap.yap");
+        let new = root.join("dev.homin.yap");
+        fs::create_dir_all(&old).expect("create old dir");
+        (old, new)
+    }
+
+    #[test]
+    fn migrate_renames_legacy_data_dir_when_new_missing() {
+        let (old, new) = temp_pair("rename");
+        fs::write(old.join("config.json"), r#"{"theme":"dark"}"#).unwrap();
+        fs::write(old.join("yap.db"), b"sqlite").unwrap();
+
+        migrate_app_data_dir(&old, &new).unwrap();
+
+        assert!(!old.exists());
+        assert_eq!(
+            fs::read_to_string(new.join("config.json")).unwrap(),
+            r#"{"theme":"dark"}"#
+        );
+        assert_eq!(fs::read(new.join("yap.db")).unwrap(), b"sqlite");
+        let _ = fs::remove_dir_all(new.parent().unwrap());
+    }
+
+    #[test]
+    fn migrate_copies_files_when_new_dir_already_exists() {
+        let (old, new) = temp_pair("copy");
+        fs::create_dir_all(&new).unwrap();
+        fs::write(old.join("config.json"), "legacy-config").unwrap();
+        fs::write(old.join("yap.db"), b"legacy-db").unwrap();
+
+        migrate_app_data_dir(&old, &new).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(new.join("config.json")).unwrap(),
+            "legacy-config"
+        );
+        assert_eq!(fs::read(new.join("yap.db")).unwrap(), b"legacy-db");
+        let _ = fs::remove_dir_all(new.parent().unwrap());
+    }
+
+    #[test]
+    fn migrate_does_not_overwrite_existing_new_data() {
+        let (old, new) = temp_pair("keep");
+        fs::create_dir_all(&new).unwrap();
+        fs::write(old.join("config.json"), "old").unwrap();
+        fs::write(new.join("config.json"), "new").unwrap();
+
+        migrate_app_data_dir(&old, &new).unwrap();
+
+        assert_eq!(fs::read_to_string(new.join("config.json")).unwrap(), "new");
+        assert_eq!(fs::read_to_string(old.join("config.json")).unwrap(), "old");
+        let _ = fs::remove_dir_all(new.parent().unwrap());
     }
 }

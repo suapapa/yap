@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for coding agents working in **Yap** — a pure Rust, macOS-first, local-first + BYOK voice-to-text desktop app built with GPUI (`gpui-kit 0.12.0`).
+Guidance for coding agents working in **Yap** — a pure Rust, macOS-first, local-first + BYOK voice-to-text desktop app built with GPUI (`gpui-kit 1.0.0`).
 
 > Keep this file concise. Detailed subsystem guides live in [`docs/`](docs/). Read only the doc(s) relevant to your task.
 
@@ -21,7 +21,7 @@ yap/
 ├── crates/
 │   ├── yap-scenes/             # Pure logic: built-in/custom scenes, shortcut rules, keycap labels, heatmap, waveform, ko/en i18n
 │   ├── yap-core/               # Engine: Tokio runtime, config, SQLite, Keychain, cpal audio, STT/LLM, CGEventTap, CGEvent output
-│   └── yap-app/                # Binary `yap`: GPUI + gpui-kit 0.12.0 Main Window, Floating Capsule, Ask Panel, macOS Tray
+│   └── yap-app/                # Binary `yap`: GPUI + gpui-kit 1.0.0 Main Window, Floating Capsule, Ask Panel, macOS Tray
 ├── .github/workflows/release.yml # Tag `v*` → signed DMG release + homebrew-tools cask bump
 ├── scripts/update-homebrew-cask.sh
 ├── docs/                       # Subsystem guides for agents & developers (see index below)
@@ -57,7 +57,7 @@ Run `make check && make test` before finishing any code change.
   - On macOS, **do not** use `enigo` or HIToolbox APIs on background threads (they trigger main-thread assertions). `yap-core` intentionally scopes `enigo` to `cfg(not(target_os = "macos"))` and uses direct `CoreGraphics` `CGEvent` FFI on macOS.
 - **Persistence & Secrets**:
   - Write `config.json` atomically (`save_config` writes `.json.tmp` then renames).
-  - Never write BYOK API keys to `config.json` or SQLite; store them only in `CredentialStore` (macOS Keychain service `"io.yap.desktop"`).
+  - Never write BYOK API keys to `config.json` or SQLite; store them only in `CredentialStore` (macOS Keychain service `"dev.homin.yap"`). On first launch, migrate once from legacy app-data `io.yap.yap` and Keychain service `io.yap.desktop` when the new locations are empty.
 - **UI Responsiveness**: Existing sync helpers on `YapEngine` (`test_stt`, `test_llm`, `preview_scene`, `retry_history_entry`) use `runtime.block_on`. For new slow/network UI actions, prefer spawning asynchronously instead of blocking GPUI click handlers.
 - **Testing**: Add unit tests next to the module you touch (`#[cfg(test)] mod tests`). Use `Database::open_in_memory()` for SQLite tests; keep tests deterministic and network-free.
 
@@ -69,7 +69,7 @@ Read the relevant guide before making non-trivial edits in that area:
 | --- | --- |
 | [`docs/architecture.md`](docs/architecture.md) | Crate boundaries, threading/runtime model, `CoreEvent` flow, voice pipeline state machine, config & SQLite schema |
 | [`docs/providers.md`](docs/providers.md) | Adding/modifying STT or LLM providers, keyless/localhost rules, prompt assembly, scenes, dictionary, or voice intents |
-| [`docs/ui-gpui.md`](docs/ui-gpui.md) | `gpui-kit 0.12.0` views, `AppState`, themes, i18n, transparent Capsule vs `Root`-wrapped windows, Tray & global hotkeys |
+| [`docs/ui-gpui.md`](docs/ui-gpui.md) | `gpui-kit 1.0.0` views, `AppState`, themes, i18n, transparent Capsule vs `Root`-wrapped windows, Tray & global hotkeys |
 | [`docs/macos-platform.md`](docs/macos-platform.md) | `CGEventTap` (`Fn` hotkeys), `CGEvent` typing/paste, selected-text capture, Apple Speech `objc2`/`block2` FFI, `NSWorkspace`, permissions |
 | [`docs/build-and-packaging.md`](docs/build-and-packaging.md) | `Makefile` targets, codesigning, DMG/ZIP packaging, notarization, entitlements, and local STT/LLM server setup for QA |
 

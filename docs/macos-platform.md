@@ -82,7 +82,7 @@ Bundle metadata lives in `packaging/macos/`:
 - `Info.plist.in`: Sets `LSMinimumSystemVersion = 13.0`, `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`, `NSAppleEventsUsageDescription`.
 - `Entitlements.plist`: Grants `com.apple.security.device.audio-input` and `com.apple.security.automation.apple-events` (Hardened Runtime compatible).
 
-> Note: When running unbundled (`cargo run -p yap-app`), macOS attributes TCC permissions (Microphone, Accessibility, Input Monitoring) to the parent terminal app rather than `io.yap.desktop`. Test real permission flows using `make app && make run` (`dist/Yap.app`).
+> Note: When running unbundled (`cargo run -p yap-app`), macOS attributes TCC permissions (Microphone, Accessibility, Input Monitoring) to the parent terminal app rather than `dev.homin.yap`. Test real permission flows using `make app && make run` (`dist/Yap.app`).
 
 ### Signing-certificate changes & stale TCC
 
@@ -91,7 +91,7 @@ macOS TCC rows for Accessibility / Input Monitoring are bound to the **code requ
 Reset and re-grant after any signing-identity change:
 
 ```sh
-tccutil reset Accessibility io.yap.desktop
-tccutil reset ListenEvent io.yap.desktop
+tccutil reset Accessibility dev.homin.yap
+tccutil reset ListenEvent dev.homin.yap
 # Quit Yap completely, reopen the Developer ID–signed Yap.app, then allow both prompts.
 ```

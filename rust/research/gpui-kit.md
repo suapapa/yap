@@ -1,6 +1,6 @@
-# Research: `gpui-kit` 0.12.0 & `gpui-component` 0.12.0 (Primary Source)
+# Research: `gpui-kit` 1.0.0 & `gpui-component` 1.0.0 (Primary Source)
 
-Source: `~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.12.0/src/lib.rs` and `gpui-component-0.12.0/src/`.
+Source: originally inspected against `gpui-kit-0.12.0` / `gpui-component-0.12.0`; workspace now uses `gpui-kit = "1.0.0"`.
 
 ## Entry Point & Initialization
 - `gpui_kit::application()` -> `gpui_platform::application()` (re-export of GPUI `Application`).
@@ -13,7 +13,7 @@ Source: `~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.12.0/
 - `cx.theme()` returns `&Theme` (`Theme` derefs to `ThemeColor`: `.background`, `.foreground`, `.muted`, `.muted_foreground`, `.border`, `.primary`, `.primary_foreground`, `.secondary`, `.secondary_foreground`, `.accent`, `.danger`, `.success`, `.warning`, `.card`, `.sidebar`, etc.).
 - `Theme::change(ThemeMode::Dark | ThemeMode::Light, None, cx)` or `Theme::sync_system_appearance(Some(window), cx)`.
 
-## Widgets Verified in `gpui-component 0.12.0`
+## Widgets Verified in `gpui-component 1.0.0`
 - `Button::new(id).label("...").primary()/.ghost()/.outline()/.danger()/.small()/.icon(IconName::...).on_click(|ev, window, cx| ...)` (`gpui_kit::component::button::{Button, ButtonVariants}`).
 - `Switch::new(id).checked(bool).label("...").on_change(|checked: &bool, window, cx| ...)` (`gpui_kit::component::switch::Switch`).
 - `InputState::new(window, cx)` + `Input::new(&state)` (`gpui_kit::component::input::{Input, InputState}`).

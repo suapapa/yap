@@ -86,7 +86,7 @@ make test     # 워크스페이스 테스트
 - `ollama` — 기본값, `http://localhost:11434/v1`
 - `local-openai` — LM Studio 등 `http://localhost:1234/v1`
 
-OpenAI, Groq, Gemini, Claude 등은 BYOK입니다. 키는 **macOS Keychain** (`io.yap.desktop`)에만 저장하고, `config.json`에는 넣지 않습니다.
+OpenAI, Groq, Gemini, Claude 등은 BYOK입니다. 키는 **macOS Keychain** (`dev.homin.yap`)에만 저장하고, `config.json`에는 넣지 않습니다.
 
 프리셋 전체 표는 [`docs/providers.md`](docs/providers.md)에 있습니다.
 

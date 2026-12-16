@@ -22,7 +22,7 @@ use yap_core::permissions::{
 use yap_scenes::shortcut_rules::ShortcutBinding;
 
 const TCC_RESET_COMMAND: &str =
-    "tccutil reset Accessibility io.yap.desktop && tccutil reset ListenEvent io.yap.desktop";
+    "tccutil reset Accessibility dev.homin.yap && tccutil reset ListenEvent dev.homin.yap";
 
 pub const TARGET_LANG_OFF: &str = "";
 pub const HOTKEY_PRESET_FN: &str = "fn";

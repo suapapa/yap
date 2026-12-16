@@ -1,6 +1,6 @@
-# GPUI & `gpui-kit 0.12.0` UI Guide
+# GPUI & `gpui-kit 1.0.0` UI Guide
 
-`crates/yap-app` builds a native GPU-rendered desktop UI with `gpui-kit = "0.12.0"` (which bundles `gpui`, `gpui-base`, `gpui-component`, and `gpui-kit-assets`).
+`crates/yap-app` builds a native GPU-rendered desktop UI with `gpui-kit = "1.0.0"` (which bundles `gpui`, `gpui-base`, `gpui-component`, and `gpui-kit-assets`).
 
 ---
 
@@ -60,7 +60,7 @@ Mutating config from UI always goes through `st.save_config(cx, Some(window))`, 
 
 ---
 
-## Common `gpui-kit 0.12.0` Pitfalls & Conventions
+## Common `gpui-kit 1.0.0` Pitfalls & Conventions
 
 - **Trait imports**: Import extension traits with `_` aliases (`ActiveTheme as _`, `ButtonVariants as _`, `Selectable as _`, `Sizable as _`, `Disableable as _`, `ScrollableElement as _`, `FluentBuilder as _`).
 - **Unique element IDs**: Always use `eid("prefix", unique_key)` for `Button::new(...)` / `Switch::new(...)` inside loops to avoid ID collisions.

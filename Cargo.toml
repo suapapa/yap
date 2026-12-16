@@ -11,7 +11,7 @@ exclude = [
 
 [workspace.package]
 edition = "2021"
-version = "0.3.1"
+version = "0.4.0"
 license = "MIT"
 
 [workspace.dependencies]
@@ -26,7 +26,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 reqwest = { version = "0.13", features = ["json", "stream", "multipart"] }
 futures-util = "0.3"
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 cpal = "0.18"
 arboard = "3"
 enigo = { version = "0.6", default-features = false }
@@ -36,9 +36,9 @@ uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 url = "2"
 directories = "6"
-gpui-kit = "0.12.0"
-tray-icon = "0.27"
-global-hotkey = "0.10"
+gpui-kit = "1.0.0"
+tray-icon = "0.28"
+global-hotkey = "0.11"
 rfd = "0.18"
 objc2 = { version = "0.6", features = ["exception"] }
 block2 = "0.6"
