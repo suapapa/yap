@@ -93,5 +93,8 @@ Reset and re-grant after any signing-identity change:
 ```sh
 tccutil reset Accessibility dev.homin.yap
 tccutil reset ListenEvent dev.homin.yap
+# Also clear leftover grants from the pre-rename bundle id, if present:
+tccutil reset Accessibility io.yap.desktop
+tccutil reset ListenEvent io.yap.desktop
 # Quit Yap completely, reopen the Developer ID–signed Yap.app, then allow both prompts.
 ```

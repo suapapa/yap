@@ -21,8 +21,13 @@ use yap_core::permissions::{
 };
 use yap_scenes::shortcut_rules::ShortcutBinding;
 
-const TCC_RESET_COMMAND: &str =
-    "tccutil reset Accessibility dev.homin.yap && tccutil reset ListenEvent dev.homin.yap";
+/// Resets current + legacy (`io.yap.desktop`) Accessibility / Input Monitoring TCC rows.
+const TCC_RESET_COMMAND: &str = concat!(
+    "tccutil reset Accessibility dev.homin.yap && ",
+    "tccutil reset ListenEvent dev.homin.yap && ",
+    "tccutil reset Accessibility io.yap.desktop && ",
+    "tccutil reset ListenEvent io.yap.desktop"
+);
 
 pub const TARGET_LANG_OFF: &str = "";
 pub const HOTKEY_PRESET_FN: &str = "fn";
